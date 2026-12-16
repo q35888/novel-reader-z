@@ -1,0 +1,324 @@
+/**
+ * 嵌在工具行下面的一段书：原生 DOM 手写，避免和宿主的 React 树纠缠。
+ * 内容由共享 store 驱动，阅读页、浮层和这里始终停在同一个位置。
+ */
+import { fontStack } from '../../shared/fonts.js'
+import { store } from '../core/store.js'
+import { measurePages } from './pages.js'
+
+// 只保留当前段的页首。刷新书库会换对象，书、密度、段号和原文都一致才接读。
+let bookmark
+
+function samePassage(a, b) {
+  return a && a.bookId === b.bookId && a.density === b.density && a.index === b.index && a.text === b.text
+}
+
+const ICONS = {
+  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
+  up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>',
+  down: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+  close:
+    '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>',
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+export class ReadingBlock {
+  /**
+   * @param {{ area: Element, kind: 'tool'|'think', t: (key: string) => string,
+   *   advanceOnOpen?: boolean, onClose?: () => void }} options
+   */
+  constructor({ area, kind, t, advanceOnOpen = false, onClose }) {
+    this.area = area
+    this.kind = kind
+    this.t = t
+    this.advanceOnOpen = advanceOnOpen
+    this.onClose = onClose
+    this.passage = null
+    this.hidden = false
+    this.destroyed = false
+    this.busy = false
+    this.pages = []
+    this.page = 0
+    this.root = this.build()
+  }
+
+  build() {
+    const root = el('div', 'nr-block')
+    root.tabIndex = -1
+    root.dataset.novelReader = '1'
+    this.root = root
+    this.applyLook()
+
+    const bar = el('div', 'nr-bar')
+    const mark = el('span', 'nr-mark')
+    mark.innerHTML = ICONS.book
+    const label = el('span', 'nr-label')
+    this.titleNode = el('b', 'nr-title')
+    this.sepNode = el('span', 'nr-sep', '·')
+    this.chapterNode = el('span', 'nr-chapter')
+    label.append(this.titleNode, this.sepNode, this.chapterNode)
+    this.countNode = el('span', 'nr-count nr-num')
+    this.pageNode = el('span', 'nr-page nr-num')
+    this.pageNode.setAttribute('aria-live', 'polite')
+    const tools = el('div', 'nr-tools')
+    this.prevBtn = this.button('up', 'passage.prev', () => this.step(-1))
+    this.nextBtn = this.button('down', 'passage.next', () => this.step(1))
+    this.closeBtn = this.button('close', 'passage.close', () => this.close())
+    tools.append(this.prevBtn, this.nextBtn, this.closeBtn)
+    this.progressFill = el('i')
+    const progress = el('div', 'nr-bar-progress')
+    progress.append(this.progressFill)
+    bar.append(mark, label, this.countNode, this.pageNode, tools, progress)
+
+    const body = el('div', 'nr-body')
+    this.textNode = el('p', 'nr-text')
+    body.append(this.textNode)
+
+    this.toast = el('div', 'nr-toast')
+    this.toast.setAttribute('role', 'status')
+    bar.prepend(this.toast)
+    root.append(bar, body)
+    this.bar = bar
+    this.body = body
+    return root
+  }
+
+  button(icon, key, onClick) {
+    const node = el('button', 'nr-ic')
+    node.type = 'button'
+    node.dataset.key = key
+    node.setAttribute('aria-label', this.t(key))
+    node.title = this.t(key)
+    node.innerHTML = ICONS[icon]
+    node.addEventListener('click', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      onClick()
+    })
+    return node
+  }
+
+  /** 字号、行距、字体与伪装抬头都走 CSS 变量，改设置不必重建 DOM。 */
+  applyLook() {
+    const settings = store.state.settings
+    this.root.dataset.disguise = settings.disguise
+    this.root.style.setProperty('--nr-fs', `${settings.fontSize}px`)
+    this.root.style.setProperty('--nr-lh', String(settings.lineHeight))
+    this.root.style.setProperty('--nr-font', fontStack(settings))
+    this.root.style.setProperty('--nr-rows', { short: 7, medium: 11, long: 15 }[settings.density])
+  }
+
+  syncLabels() {
+    for (const node of this.root.querySelectorAll('.nr-ic[data-key]')) {
+      node.setAttribute('aria-label', this.t(node.dataset.key))
+      node.title = this.t(node.dataset.key)
+    }
+  }
+
+  mount() {
+    this.area.append(this.root)
+    this.renderSkeleton()
+    this.syncButtons()
+    this.resize = new ResizeObserver(() => this.paginate())
+    this.resize.observe(this.body)
+    this.onFonts = () => this.paginate()
+    document.fonts.addEventListener('loadingdone', this.onFonts)
+    this.unsubscribe = store.subscribe(() => this.onStore())
+    this.load().then(() => {
+      if (this.advanceOnOpen) this.step(1)
+    })
+    return this
+  }
+
+  renderSkeleton() {
+    this.body.replaceChildren()
+    const skeleton = el('div', 'nr-skeleton')
+    skeleton.append(el('span'), el('span'), el('span'))
+    this.body.append(skeleton)
+    this.titleNode.textContent = this.t('passage.loading')
+    this.chapterNode.textContent = ''
+    this.countNode.textContent = ''
+  }
+
+  async load() {
+    if (!store.state.currentBookId) {
+      this.showMessage(this.t('passage.empty'))
+      return
+    }
+    const passage = await store.read()
+    if (this.destroyed) return
+    if (!passage) this.showMessage(store.state.readError || this.t('passage.error'))
+    else if (passage !== this.passage) this.applyPassage(passage)
+  }
+
+  async step(delta) {
+    if (this.destroyed || this.busy || store.state.reading || !this.passage || !this.pages.length) return
+    if (delta < 0 ? this.prevBtn.disabled : this.nextBtn.disabled) return
+    this.toast.dataset.show = 'false'
+    if (this.pages[this.page + delta]) {
+      this.showPage(this.page + delta)
+      return
+    }
+    this.busy = true
+    this.backwards = delta < 0
+    const focused = document.activeElement
+    this.syncButtons()
+    try {
+      // 成功由 onStore 统一渲染。失败时保留正在读的页，原位即可重试。
+      await store.step(delta)
+      if (!this.destroyed && store.state.readError) this.flash(this.t('passage.error'))
+    } finally {
+      this.backwards = false
+      this.busy = false
+      if (!this.destroyed) {
+        this.syncButtons()
+        if (document.activeElement === this.root && this.bar.contains(focused) && !focused.disabled) {
+          focused.focus({ preventScroll: true })
+        }
+      }
+    }
+  }
+
+  applyPassage(passage) {
+    const previous = this.passage
+    this.passage = passage
+    this.pages = []
+    this.anchor = samePassage(bookmark?.passage, passage) ? bookmark.offset : 0
+    if (this.backwards && previous?.bookId === passage.bookId && passage.index === previous.index - 1) {
+      this.anchor = Infinity
+    }
+    this.renderBody()
+    this.renderHeader()
+    this.paginate()
+  }
+
+  renderBody() {
+    const passage = this.passage
+    this.textNode.dataset.empty = passage.text ? 'false' : 'true'
+    this.textNode.textContent = passage.text || this.t('passage.end')
+    if (!this.textNode.isConnected) this.body.replaceChildren(this.textNode)
+  }
+
+  paginate() {
+    if (!this.passage || this.destroyed) return
+    const pages = measurePages(this.textNode)
+    if (!pages) return
+    this.pages = pages
+    const index = pages.findLastIndex(page => page.offset <= this.anchor)
+    this.showPage(index, this.anchor === Infinity)
+  }
+
+  showPage(index, remember = true) {
+    this.page = index
+    const page = this.pages[index]
+    if (remember) this.anchor = page.offset
+    bookmark = { passage: this.passage, offset: this.anchor }
+    this.textNode.style.transform = `translateX(${-page.x}px)`
+    this.syncButtons()
+  }
+
+  renderHeader() {
+    const passage = this.passage
+    const settings = store.state.settings
+    const counter = `${passage.index + 1}/${passage.total}`
+    if (settings.disguise === 'log') {
+      // 日志样式不露书名和章节，只有前缀和计数
+      this.titleNode.textContent = settings.disguiseLabel || 'trace.log'
+      this.sepNode.textContent = '·'
+      this.chapterNode.textContent = `#${counter}`
+      this.countNode.textContent = ''
+    } else {
+      this.titleNode.textContent = settings.disguise === 'bare' ? '' : passage.title || this.t('passage.untitled')
+      this.sepNode.textContent = settings.disguise !== 'bare' && passage.chapter ? '·' : ''
+      this.chapterNode.textContent = settings.disguise === 'bare' ? '' : passage.chapter || ''
+      this.countNode.textContent = counter
+    }
+    this.progressFill.style.width = `${Math.max(0.6, passage.percent || 0)}%`
+  }
+
+  showMessage(message) {
+    this.body.replaceChildren()
+    this.textNode.dataset.empty = 'true'
+    this.textNode.textContent = message
+    this.body.append(this.textNode)
+    this.syncButtons()
+  }
+
+  syncButtons() {
+    const passage = this.passage
+    const pending = this.busy || store.state.reading
+    const ready = Boolean(passage && this.pages.length)
+    const start = ready && this.page === 0 && passage.index === 0
+    const end = ready && this.page === this.pages.length - 1 && passage.index >= passage.total - 1
+    const blocked = pending || !ready
+    // 禁用按钮前先接住焦点，否则键盘翻到边界后无法反向翻回。
+    if ((document.activeElement === this.prevBtn && (blocked || start)) ||
+        (document.activeElement === this.nextBtn && (blocked || end))) {
+      this.root.focus({ preventScroll: true })
+    }
+    this.root.setAttribute('aria-busy', String(pending))
+    this.prevBtn.disabled = blocked || start
+    this.nextBtn.disabled = blocked || end
+    const multi = this.pages.length > 1
+    const status = end ? this.t('passage.finished') : multi ? `${this.page + 1}/${this.pages.length}` : ''
+    if (this.pageNode.textContent !== status) this.pageNode.textContent = status
+    this.pageNode.title = multi && !end ? this.t('passage.pages') : ''
+    this.prevBtn.dataset.key = this.page > 0 ? 'page.prev' : 'passage.prev'
+    this.nextBtn.dataset.key = this.page + 1 < this.pages.length ? 'page.next' : 'passage.next'
+    this.syncLabels()
+  }
+
+  flash(text) {
+    this.toast.textContent = text
+    this.toast.dataset.show = 'true'
+    clearTimeout(this.toastTimer)
+    this.toastTimer = setTimeout(() => {
+      this.toast.dataset.show = 'false'
+    }, 2400)
+  }
+
+  /** 设置、语言或别处翻页后同步，已挂着的这块立刻跟着变。 */
+  onStore() {
+    this.syncSettings()
+    const passage = store.state.passage
+    if (passage && passage !== this.passage) this.applyPassage(passage)
+    else this.syncButtons()
+  }
+
+  syncSettings() {
+    if (this.settings === store.state.settings) return
+    this.settings = store.state.settings
+    this.applyLook()
+    if (this.passage) {
+      this.renderHeader()
+      this.paginate()
+    }
+    if (!store.state.settings.enabled) this.setHidden(true)
+  }
+
+  /** 老板键用：只是不显示，不销毁，回来还能接着读。 */
+  setHidden(hidden) {
+    this.hidden = hidden
+    this.root.dataset.hidden = hidden ? 'true' : 'false'
+  }
+
+  close() {
+    this.destroy()
+    this.onClose?.()
+  }
+
+  destroy() {
+    this.destroyed = true
+    this.unsubscribe?.()
+    this.resize?.disconnect()
+    document.fonts.removeEventListener('loadingdone', this.onFonts)
+    clearTimeout(this.toastTimer)
+    this.root.remove()
+  }
+}
