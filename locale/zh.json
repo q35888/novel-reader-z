@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "小说摸鱼",
+    "title": "小说摸鱼 Z",
     "description": "把本地 TXT、MD、EPUB 小说藏进工具行：按住 Option（Windows / Linux 为 Alt）点开任意一次工具调用的展开区，正文就接在原文后面，普通点击完全不打扰。插件 → 小说摸鱼 里管理书库、触发方式和排版。文件只存本地 $DSH_HOME/novel-reader/books，不向模型发请求。",
     "detail": "docs/DETAIL.zh.md"
   },

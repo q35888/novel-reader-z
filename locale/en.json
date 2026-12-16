@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Novel Reader",
+    "title": "Novel Reader Z",
     "description": "Hides local TXT, MD and EPUB novels inside tool rows: hold Option (Alt on Windows and Linux) and click any tool call to open its body, and the page appears right below it. A normal click stays untouched. Manage the library, trigger and typography under Plugins → Novel Reader. Files stay in $DSH_HOME/novel-reader/books and no model requests are made.",
     "detail": "docs/DETAIL.md"
   },

@@ -12,14 +12,14 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 test('扁平键与层级键都能取到', () => {
   const t = createT('zh')
   assert.equal(t('tab.library'), '书库')
-  assert.equal(t('meta.title'), '小说摸鱼')
+  assert.equal(t('meta.title'), '小说摸鱼 Z')
   assert.equal(t('region.read'), '读文件')
 })
 
 test('英文回退到自身字典，缺键回退键名', () => {
   const t = createT('en')
   assert.equal(t('tab.style'), 'Layout')
-  assert.equal(t('meta.title'), 'Novel Reader')
+  assert.equal(t('meta.title'), 'Novel Reader Z')
   assert.equal(t('no.such.key'), 'no.such.key')
 })
 

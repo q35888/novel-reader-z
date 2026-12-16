@@ -1,32 +1,75 @@
-# novel-reader
+# 小说摸鱼 Z（novel-reader-z）
 
-把本地 `TXT` / `MD` / `EPUB` 小说藏进工具行：平时看到的是命令日志和思考过程，按住 `Option`（Windows / Linux 为 `Alt`）点开一次工具调用，正文就接在它后面。
+<img src="assets/icon-180.png" alt="小说摸鱼 Z" width="76" align="right">
 
-- 读的是本地文件，插件不发起任何模型请求
-- 阅读区高度不随正文变化。长段按实际排版自动分页，不用在框里滚动；短段下方留白
-- 无头模式把鼠标移进正文，连续点右下角的向下箭头即可。日志和书名模式用右上角箭头。也可用 `→` / `N` 向前读，`←` / `P` 往回翻，`Esc` 收起
-- 段内翻页不改书库进度，跨段自动保存。同一窗口收起再开可接着读，打开「接着读」再展开同一行会前进一页；刷新窗口或重启后从已存段开头读起
-- 三档「每段长度」可换，换档后进度按百分比折算，不回开头
-- 字体六档：宋体、黑体、楷体、仿宋、等宽，加一档「自定义」填本机字体名
-- 界面文案跟随 DSH 当前语言（中文 / English），不单独提供语言开关
+把本地 `TXT` / `MD` / `EPUB` 小说藏进 DeepSeek Harness 的工具行与思考行：平时看到的是命令日志和思考摘要，按住 `Option`（Windows / Linux 为 `Alt`）点开一次工具调用，正文就接在它后面，普通点击完全不受影响。
 
-## 用法
+## 核心特性
 
-1. 插件 → 小说摸鱼 → 书库：拖入或点击选择文件，导入后自动开始读
-2. 收起工具行，重新按住 `Option` 点开任意一次调用即可继续
-3. 隐蔽：触发方式、挂载位置、老板键（`Option + H`）、失焦隐藏
-4. 排版：字号、行距、字体、段落长度，右侧就是预览；选「自定义」后填字体名，离开输入框即生效
+- **纯本地运行**：读的是本地书库文件，不发起任何模型请求，不修改原始会话内容。
+- **固定高度自动分页**：阅读区高度不随正文变化，长段按实际排版自动分页无需框内滚动，短段自然留白，避免界面跳动。
+- **双阅读形态**：提供「工具行控制台（带进度条与控制栏）」与「无头纯文本沉浸模式」，并支持「日志 / 书名 / 无头」三档伪装抬头。
+- **顺手快捷键与老板键**：无头模式下鼠标移入正文连续点右下角箭头即可翻页；支持 `→` / `N` 下一页、`←` / `P` 上一页、`Esc` 收起，以及 `Option + H`（Windows / Linux 为 `Alt + H`）一键隐藏与失焦自动隐藏。
+- **三档段长与六档字体**：支持切换每段长度（按百分比折算进度不回开头），内置宋体、黑体、楷体、仿宋、等宽及自定义本机字体，界面文案跟随 DSH 当前语言（中文 / English）。
+- **书库管理与备份**：支持拖入导入 `TXT` / `MD` / `EPUB`、阅读进度自动保存以及 JSON 进度导出与合并恢复。
 
-## 数据
+## 界面截图
 
-书本是 `$DSH_HOME/novel-reader/books` 下的真实副本，进度和设置在 `$DSH_HOME/novel-reader/state.json`。卸载插件不会删除这两处。
+### 工具行内嵌阅读
 
-## 开发
+按住 `Option / Alt` 点开任意工具调用即可在展开区内阅读正文，支持进度展示、快速翻页与收起。
+
+![工具行内嵌阅读](docs/screenshots/tool-row.png)
+
+### 控制台模式
+
+完整工具行控制台形态，提供清晰页码进度与翻页操作。
+
+![控制台模式](docs/screenshots/console.png)
+
+### 隐蔽与伪装设置
+
+自由配置触发方式（`Option + 点击` 或直接点击）、挂载位置（命令 / 读文件 / 搜索 / 改文件 / 其他工具 / 思考）、伪装抬头、老板键与失焦隐藏。
+
+![隐蔽与伪装设置](docs/screenshots/stealth.png)
+
+## 安装与用法
 
 ```bash
+dsh plugin add github:q35888/novel-reader-z
+```
+
+或在本地构建后在 DeepSeek Harness 桌面端「插件」页添加目录并启用：
+
+```bash
+git clone https://github.com/q35888/novel-reader-z.git
+cd novel-reader-z
 npm install
+npm run build
+```
+
+使用步骤：
+
+1. 打开 **插件 → 小说摸鱼 Z → 书库**，拖入或选择本地 `TXT` / `MD` / `EPUB` 文件，导入后即可阅读。
+2. 在对话中按住 `Option`（Windows / Linux 为 `Alt`）点击任意工具调用行展开阅读；普通点击仍正常查看工具原文。
+3. 在 **隐蔽** 中调整触发方式、挂载位置、伪装抬头、老板键（`Option + H`）与失焦隐藏。
+4. 在 **排版** 中调整字号、行距、字体与每段长度，右侧实时预览。
+
+## 数据存储
+
+书本副本保存在 `$DSH_HOME/novel-reader/books`，阅读进度与设置保存在 `$DSH_HOME/novel-reader/state.json`。卸载插件不会自动删除这两处数据。
+
+## 开发与验证
+
+```bash
 npm run build   # 打包 client.js（esbuild）
 npm test        # node --test
 ```
 
-构建后用插件管理器更新本地插件，确认安装目录的 `client.js` 与构建产物一致。`file:` 安装可能保留独立副本，仅刷新页面不会把新代码复制过去。
+## License
+
+MIT，详见 [LICENSE](LICENSE)。
+
+---
+
+同系列 Z 插件：[dsh-english-gym-z](https://github.com/q35888/dsh-english-gym-z) · [dsh-lx-music-z](https://github.com/q35888/dsh-lx-music-z) · [dsh-zhijing-z](https://github.com/q35888/dsh-zhijing-z)

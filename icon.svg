@@ -1,9 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" role="img" aria-label="Novel Reader">
-  <!-- 摊开的书：左页、右页、书脊，书签从右侧垂下 -->
-  <g fill="none" stroke="#8b7cff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" role="img" aria-label="Novel Reader Z">
+  <defs>
+    <linearGradient id="nrBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d1a2e"/>
+      <stop offset="100%" stop-color="#13111e"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="172" height="172" rx="42" fill="url(#nrBg)" stroke="#322c4d" stroke-width="3"/>
+  <g transform="translate(10, 12) scale(4.4)" fill="none" stroke="#9d8fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
     <path d="M8.5 11.2c3.2-1.6 6.2-1.5 9.5 0v14.4c-3.3-1.5-6.3-1.6-9.5 0z"/>
     <path d="M27.5 11.2c-3.2-1.6-6.2-1.5-9.5 0v14.4c3.3-1.5 6.3-1.6 9.5 0z"/>
     <path d="M18 11.2v14.4"/>
     <path d="M23.4 11.4v6.1l1.9-1.5 1.9 1.5v-6.4"/>
+  </g>
+  
+  <g transform="translate(120, 120)">
+    <rect x="-3" y="-3" width="52" height="52" rx="16" fill="#13111e"/>
+    <rect x="2" y="2" width="42" height="42" rx="12" fill="#ffffff"/>
+    <path d="M14 14H32L15.5 32H32" fill="none" stroke="#0f172a" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
   </g>
 </svg>

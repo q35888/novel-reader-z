@@ -2,7 +2,7 @@
   "name": "novel-reader",
   "version": "1.0.0",
   "private": true,
-  "description": "本地小说摸鱼：把 TXT/MD/EPUB 塞进工具行和思考行，按住 Option 点开才出现。",
+  "description": "小说摸鱼 Z · 把本地 TXT / MD / EPUB 藏进工具行与思考行，按住 Option / Alt 点开阅读，支持无头与伪装抬头模式。",
   "type": "module",
   "main": "index.js",
   "license": "MIT",
@@ -30,7 +30,11 @@
     "locale",
     "docs",
     "README.md",
-    "package.json"
+    "package.json",
+    "index.js",
+    "assets",
+    "screenshots.json",
+    "LICENSE"
   ],
   "scripts": {
     "build": "node scripts/build-client.mjs",
@@ -53,5 +57,14 @@
         "@deepseek-ai/dsh-client-ui-conversation"
       ]
     }
+  },
+  "author": "q35888",
+  "homepage": "https://github.com/q35888/novel-reader-z#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/q35888/novel-reader-z.git"
+  },
+  "bugs": {
+    "url": "https://github.com/q35888/novel-reader-z/issues"
   }
 }
