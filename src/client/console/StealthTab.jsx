@@ -1,20 +1,22 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { store } from '../core/store.js'
 import { useStore } from '../core/useStore.js'
 import { REGIONS } from '../../shared/defaults.js'
-import { Card, Row, Segmented, Switch } from './ui.jsx'
+import { Card, Row, Segmented, SettingInput, Switch } from './ui.jsx'
 
 export function StealthTab({ t }) {
   const { settings } = useStore()
-  const [label, setLabel] = useState(settings.disguiseLabel)
 
   const set = (patch) => store.updateSettings(patch)
   const setRegion = (region, on) => set({ regions: { ...settings.regions, [region]: on } })
 
   return (
     <div className="nr-pane">
-      <Card>
-        <Row title={t('stealth.trigger')} desc={t('stealth.trigger.hint')}>
+      <Card title={t('stealth.open')}>
+        <Row title={t('stealth.enabled')}>
+          <Switch on={settings.enabled} label={t('stealth.enabled')} onChange={(value) => set({ enabled: value })} />
+        </Row>
+        <Row title={t('stealth.trigger')} desc={settings.trigger === 'alt' ? t('stealth.trigger.hint') : t('stealth.direct.hint')}>
           <Segmented
             value={settings.trigger}
             label={t('stealth.trigger')}
@@ -42,16 +44,19 @@ export function StealthTab({ t }) {
             ))}
           </div>
         </div>
-        <Row title={t('stealth.continue')}>
+        <Row title={t('stealth.continue')} desc={t('stealth.continue.hint')}>
           <Switch
             on={settings.continueOnReopen}
             label={t('stealth.continue')}
             onChange={(value) => set({ continueOnReopen: value })}
           />
         </Row>
+        <Row title={t('stealth.dock')}>
+          <Switch on={settings.showDockPill} label={t('stealth.dock')} onChange={(value) => set({ showDockPill: value })} />
+        </Row>
       </Card>
 
-      <Card>
+      <Card title={t('stealth.privacy')}>
         <Row title={t('stealth.disguise')} desc={t('stealth.disguise.hint')}>
           <Segmented
             value={settings.disguise}
@@ -66,33 +71,15 @@ export function StealthTab({ t }) {
         </Row>
         {settings.disguise === 'log' ? (
           <Row title={t('stealth.disguiseLabel')}>
-            <input
-              className="nr-input"
-              value={label}
-              maxLength={24}
-              aria-label={t('stealth.disguiseLabel')}
-              onChange={(event) => setLabel(event.target.value)}
-              onBlur={() => set({ disguiseLabel: label.trim() || 'trace.log' })}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur()
-              }}
-            />
+            <SettingInput value={settings.disguiseLabel} maxLength={32} label={t('stealth.disguiseLabel')}
+              onChange={disguiseLabel => set({ disguiseLabel })} />
           </Row>
         ) : null}
-      </Card>
-
-      <Card>
-        <Row title={t('stealth.enabled')}>
-          <Switch on={settings.enabled} label={t('stealth.enabled')} onChange={(value) => set({ enabled: value })} />
-        </Row>
         <Row title={t('stealth.bossKey')} desc={t('stealth.bossKey.hint')}>
           <Switch on={settings.bossKey} label={t('stealth.bossKey')} onChange={(value) => set({ bossKey: value })} />
         </Row>
         <Row title={t('stealth.hideOnBlur')}>
           <Switch on={settings.hideOnBlur} label={t('stealth.hideOnBlur')} onChange={(value) => set({ hideOnBlur: value })} />
-        </Row>
-        <Row title={t('stealth.dock')}>
-          <Switch on={settings.showDockPill} label={t('stealth.dock')} onChange={(value) => set({ showDockPill: value })} />
         </Row>
       </Card>
     </div>

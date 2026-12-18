@@ -1,4 +1,78 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
+
+const ICONS = {
+  book: 'M4 18V5a2 2 0 0 1 2-2h13v14H6a2 2 0 0 0 0 4h13m-2-4v4M9 3v8l2-1.5 2 1.5V3',
+  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6',
+  back: 'm15 6-6 6 6 6', next: 'm9 6 6 6-6 6',
+  swap: 'm7 9 5-5 5 5m-10 6 5 5 5-5',
+  target: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-8-10v4m0 12v4M2 12h4m12 0h4m-11 0h2',
+  add: 'M12 5v14M5 12h14',
+  refresh: 'M20 4v6h-6M4 20v-6h6M4.8 8a8 8 0 0 1 13.3-1.3L20 10M4 14l1.9 3.3A8 8 0 0 0 19.2 16',
+  folder: 'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  upload: 'M12 16V3m-5 5 5-5 5 5M3 14v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
+  trash: 'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7',
+  list: 'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+  mark: 'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z',
+}
+
+export function Icon({ name, size = 16 }) {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={ICONS[name]} /></svg>
+}
+
+/** 保留输入中的空格，完成组词才同步到预览和正文。落盘防抖由共享设置负责。 */
+export function SettingInput({ value, label, maxLength, placeholder, onChange }) {
+  const [draft, setDraft] = useState(null)
+  const apply = raw => {
+    if (raw.trim() !== value) onChange(raw)
+  }
+  return <input className="nr-input" aria-label={label} maxLength={maxLength} placeholder={placeholder}
+    value={draft ?? value}
+    onChange={event => {
+      setDraft(event.target.value)
+      if (!event.nativeEvent.isComposing) apply(event.target.value)
+    }}
+    onCompositionEnd={event => apply(event.currentTarget.value)}
+    onBlur={() => setDraft(null)}
+    onKeyDown={event => {
+      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        event.preventDefault()
+        event.currentTarget.blur()
+      }
+    }} />
+}
+
+export function Search({ value, label, onChange, onEnter }) {
+  return (
+    <label className="nr-search">
+      <Icon name="search" />
+      <input type="search" aria-label={label} placeholder={label} value={value} autoComplete="off"
+        onChange={event => onChange(event.target.value)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            onEnter?.()
+          } else if (event.key === 'Escape' && value) {
+            event.preventDefault()
+            event.stopPropagation()
+            onChange('')
+          }
+        }} />
+    </label>
+  )
+}
+
+// 焦点与选择一起移动，Tab 一次就能跳过整组按钮。
+function moveChoice(event, options, index, onChange) {
+  const count = options.length
+  const next = { ArrowLeft: (index + count - 1) % count, ArrowRight: (index + 1) % count,
+    Home: 0, End: count - 1 }[event.key]
+  if (next === undefined || event.altKey || event.metaKey || event.ctrlKey) return
+  event.preventDefault()
+  event.currentTarget.parentElement.children[next].focus()
+  onChange(options[next].value)
+}
 
 /** 弹性开关 */
 export function Switch({ on, onChange, label }) {
@@ -19,11 +93,13 @@ export function Switch({ on, onChange, label }) {
 export function Segmented({ value, options, onChange, label }) {
   return (
     <div className="nr-seg" role="radiogroup" aria-label={label}>
-      {options.map((option) => (
+      {options.map((option, index) => (
         <button
           key={option.value}
           type="button"
           role="radio"
+          tabIndex={value === option.value ? 0 : -1}
+          onKeyDown={event => moveChoice(event, options, index, onChange)}
           aria-checked={value === option.value}
           data-on={value === option.value ? 'true' : 'false'}
           onClick={() => onChange(option.value)}
@@ -48,59 +124,31 @@ export function Row({ title, desc, children, disabled }) {
   )
 }
 
-export function Card({ children }) {
-  return <div className="nr-card">{children}</div>
+export function Card({ children, title }) {
+  return <div className="nr-card">
+    {title && <h3 className="nr-section-label">{title}</h3>}
+    {children}
+  </div>
 }
 
-export function Btn({ children, onClick, tone, disabled, title }) {
+export function Btn({ children, onClick, tone, disabled, title, label }) {
   return (
-    <button type="button" className="nr-btn" data-tone={tone} onClick={onClick} disabled={disabled} title={title}>
+    <button type="button" className="nr-btn" data-tone={tone} onClick={onClick} disabled={disabled} aria-label={label} title={title}>
       {children}
     </button>
   )
 }
 
-/** 页签 + 滑动指示条 */
-export function Tabs({ value, items, onChange }) {
-  const listRef = useRef(null)
-  const refs = useRef([])
-  const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false })
-  const labels = items.map((item) => item.label).join('\u0000')
-
-  const measure = () => {
-    const index = items.findIndex((item) => item.value === value)
-    const node = refs.current[index]
-    const host = listRef.current
-    if (!node || !host) return
-    // 用相对容器的矩形：不受 offsetParent 与字体替换影响
-    const box = node.getBoundingClientRect()
-    const base = host.getBoundingClientRect()
-    setIndicator({ left: box.left - base.left, width: box.width, ready: true })
-  }
-
-  useLayoutEffect(measure, [value, labels])
-
-  useEffect(() => {
-    window.addEventListener('resize', measure)
-    // 文案随语言变化时宽度会变，观察元素本身比监听窗口可靠
-    const observer = new ResizeObserver(measure)
-    if (listRef.current) observer.observe(listRef.current)
-    for (const node of refs.current) if (node) observer.observe(node)
-    document.fonts?.ready.then(measure).catch(() => {})
-    return () => {
-      window.removeEventListener('resize', measure)
-      observer.disconnect()
-    }
-  }, [labels])
-
+export function Tabs({ id, label, value, items, onChange }) {
   return (
-    <div className="nr-tabs" role="tablist" ref={listRef}>
+    <div className="nr-tabs" role="tablist" aria-label={label}>
       {items.map((item, index) => (
         <button
           key={item.value}
-          ref={(node) => {
-            refs.current[index] = node
-          }}
+          id={`${id}-${item.value}`}
+          aria-controls={`${id}-panel`}
+          tabIndex={value === item.value ? 0 : -1}
+          onKeyDown={event => moveChoice(event, items, index, onChange)}
           type="button"
           role="tab"
           className="nr-tab"
@@ -110,15 +158,6 @@ export function Tabs({ value, items, onChange }) {
           {item.label}
         </button>
       ))}
-      <span
-        className="nr-tab-indicator"
-        aria-hidden="true"
-        style={{
-          width: `${indicator.width}px`,
-          transform: `translateX(${indicator.left}px)`,
-          opacity: indicator.ready ? 1 : 0,
-        }}
-      />
     </div>
   )
 }

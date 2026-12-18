@@ -130,8 +130,8 @@ export class ReadingBlock {
     this.onFonts = () => this.paginate()
     document.fonts.addEventListener('loadingdone', this.onFonts)
     this.unsubscribe = store.subscribe(() => this.onStore())
-    this.load().then(() => {
-      if (this.advanceOnOpen) this.step(1)
+    this.load().then(passage => {
+      if (this.advanceOnOpen && passage && passage === this.passage) this.step(1)
     })
     return this
   }
@@ -142,8 +142,10 @@ export class ReadingBlock {
     skeleton.append(el('span'), el('span'), el('span'))
     this.body.append(skeleton)
     this.titleNode.textContent = this.t('passage.loading')
+    this.sepNode.textContent = ''
     this.chapterNode.textContent = ''
     this.countNode.textContent = ''
+    this.progressFill.style.width = '0%'
   }
 
   async load() {
@@ -152,9 +154,10 @@ export class ReadingBlock {
       return
     }
     const passage = await store.read()
-    if (this.destroyed) return
-    if (!passage) this.showMessage(store.state.readError || this.t('passage.error'))
-    else if (passage !== this.passage) this.applyPassage(passage)
+    // 请求失效时返回空；错误和空书架由订阅者按最新状态绘制。
+    if (this.destroyed || !passage || passage !== store.state.passage) return
+    if (passage !== this.passage) this.applyPassage(passage)
+    return passage
   }
 
   async step(delta) {
@@ -243,6 +246,8 @@ export class ReadingBlock {
   }
 
   showMessage(message) {
+    this.titleNode.textContent = ''
+    this.textNode.style.transform = ''
     this.body.replaceChildren()
     this.textNode.dataset.empty = 'true'
     this.textNode.textContent = message
@@ -286,8 +291,19 @@ export class ReadingBlock {
   /** 设置、语言或别处翻页后同步，已挂着的这块立刻跟着变。 */
   onStore() {
     this.syncSettings()
-    const passage = store.state.passage
-    if (passage && passage !== this.passage) this.applyPassage(passage)
+    const { passage, currentBookId, reading, readError } = store.state
+    if (!passage) {
+      // 切换、删除或改段长时，不让上一段正文和翻页按钮留在原地。
+      if (this.passage) {
+        this.passage = null
+        this.pages = []
+        this.page = 0
+        this.renderSkeleton()
+      }
+      if (!currentBookId || readError) this.showMessage(currentBookId ? readError : this.t('passage.empty'))
+      else if (!reading) this.load()
+      else this.syncButtons()
+    } else if (passage !== this.passage) this.applyPassage(passage)
     else this.syncButtons()
   }
 

@@ -41,7 +41,7 @@ export function QuickBoard({ t }) {
   useEffect(() => {
     if (!open) return
     const onKey = (event) => {
-      if (event.key === 'Escape') board.toggle(false)
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing) board.toggle(false)
     }
     const onPointer = (event) => {
       const target = event.target
@@ -56,11 +56,12 @@ export function QuickBoard({ t }) {
         return clampGeom(current.x, current.y, width)
       })
     }
-    document.addEventListener('keydown', onKey, true)
+    // 搜索框优先用 Esc 清空文字，未消费的按键才关面板。
+    document.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer, true)
     window.addEventListener('resize', onResize)
     return () => {
-      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('keydown', onKey)
       document.removeEventListener('pointerdown', onPointer, true)
       window.removeEventListener('resize', onResize)
     }

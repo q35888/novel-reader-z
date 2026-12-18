@@ -10,6 +10,16 @@ export const inject = ['slots', 'locale']
 
 const NS = 'novel-reader'
 
+function ReaderIcon({ size = 16, active }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none"
+      stroke="currentColor" strokeWidth={active ? 2 : 1.7} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 6Q7.5 3.3 2 5v14q5.5-1.7 10 1 4.5-2.7 10-1V5q-5.5-1.7-10 1v14" />
+      <path d="M17 4.4V11l1.6-1.2 1.5 1.2V4.6" />
+    </svg>
+  )
+}
+
 export function apply(ctx) {
   ctx.effect(() => {
     const sync = () => {
@@ -23,6 +33,17 @@ export function apply(ctx) {
   })
   // 隐蔽挂载器不依赖任何插槽，装上就自己听点击
   ctx.effect(() => installStealth({ t }))
+
+  // 头像设置和插件详情是两个独立入口，复用同一个书架与进度。
+  ctx.slots.inject('settings.section', () =>
+    ctx.slots.register(
+      { name: 'settings.section', id: NS, order: 65, label: () => t('settings.title'), locale: NS },
+      () => <ConsoleView t={t} />,
+    ),
+  )
+  ctx.slots.inject('settings.section.icon', () =>
+    ctx.slots.register({ name: 'settings.section.icon', id: NS }, ReaderIcon),
+  )
 
   ctx.slots.inject('plugins.bundle.config', () =>
     ctx.slots.register(

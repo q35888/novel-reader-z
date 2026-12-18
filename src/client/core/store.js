@@ -4,11 +4,15 @@
  */
 import { DEFAULT_SETTINGS, normalizeSettings } from '../../shared/defaults.js'
 import { api } from './api.js'
+import { t } from './i18n.js'
 
 const EMPTY = {
   ready: false,
   loading: false,
   error: '',
+  saveStatus: '',
+  saveError: '',
+  libraryVersion: 0,
   dir: '',
   books: [],
   currentBookId: '',
@@ -72,7 +76,7 @@ class Store {
         this.outlines.clear()
         const keepLocal = this.dirty || this.state.settings !== settings
         this.resetReader({ ...data, settings: keepLocal ? this.state.settings : normalizeSettings(data.settings),
-          ready: true, loading: false, error: '' })
+          libraryVersion: this.state.libraryVersion + 1, ready: true, loading: false, error: '' })
       } catch (error) {
         this.patch({ loading: false, error: error.message })
       } finally {
@@ -87,8 +91,9 @@ class Store {
   updateSettings(patch) {
     const settings = normalizeSettings({ ...this.state.settings, ...patch })
     this.dirty = true
-    if (settings.density !== this.state.settings.density) this.resetReader({ settings })
-    else this.patch({ settings })
+    const change = { settings, saveStatus: 'saving', saveError: '' }
+    if (settings.density !== this.state.settings.density) this.resetReader(change)
+    else this.patch(change)
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.flushSettings(), 300)
     return settings
@@ -98,12 +103,16 @@ class Store {
     clearTimeout(this.timer)
     if (!this.dirty) return this.writes
     const settings = this.state.settings
+    if (this.state.saveError) this.patch({ saveStatus: 'saving', saveError: '' })
     return this.enqueue(async () => {
       try {
         await api.settings(settings)
-        if (this.state.settings === settings) this.dirty = false
+        if (this.state.settings === settings) {
+          this.dirty = false
+          this.patch({ saveStatus: 'saved', saveError: '' })
+        }
       } catch (error) {
-        this.patch({ error: error.message })
+        if (this.state.settings === settings) this.patch({ saveStatus: '', saveError: error.message })
       }
     })
   }
@@ -126,6 +135,7 @@ class Store {
   }
 
   async importFile(file) {
+    if (file.size > 12 * 1024 * 1024) throw new Error(t('library.tooLarge'))
     const buffer = await file.arrayBuffer()
     const bytes = new Uint8Array(buffer)
     let binary = ''
@@ -144,10 +154,17 @@ class Store {
     return this.load()
   }
 
+  async restore(backup) {
+    const result = await this.enqueue(() => api.restore(backup))
+    await this.load()
+    return result
+  }
+
   read() {
     const { currentBookId: bookId, settings: { density }, passage } = this.state
     if (!bookId) return Promise.resolve(null)
     if (this.pending) return this.pending
+    if (this.state.reading) return this.writes.then(() => this.state.passage)
     if (passage && !this.state.readError) return Promise.resolve(passage)
     const revision = ++this.revision
     this.pending = api.passage({ bookId, density }).then(result => {
@@ -164,12 +181,19 @@ class Store {
     return this.pending
   }
 
-  outline() {
+  outline(refresh = false) {
     const { currentBookId: id, settings: { density } } = this.state
+    if (!id) return Promise.resolve([])
     const key = `${id}|${density}`
+    if (refresh) this.outlines.delete(key)
     if (!this.outlines.has(key)) {
-      const request = api.outline(id, density).catch(error => {
-        this.outlines.delete(key)
+      const request = api.outline(id, density).then(items => {
+        if (!Array.isArray(items) || items.some((item, i) =>
+          typeof item?.title !== 'string' || !Number.isSafeInteger(item.index) || item.index < 0 ||
+          (i > 0 && item.index <= items[i - 1].index))) throw new Error(t('library.toc.fail'))
+        return items
+      }).catch(error => {
+        if (this.outlines.get(key) === request) this.outlines.delete(key)
         throw error
       })
       if (this.outlines.size >= 3) this.outlines.delete(this.outlines.keys().next().value)
@@ -185,20 +209,33 @@ class Store {
   }
 
   jump(index) {
-    const { currentBookId: bookId, settings: { density }, reading } = this.state
+    const { currentBookId: bookId, reading } = this.state
     if (!bookId || reading || !Number.isInteger(index)) return Promise.resolve(null)
+    return this.goto(bookId, index)
+  }
+
+  /**
+   * 设置页切章：可跨书、也可在正文正在加载时调用。
+   * 先让旧的读段请求失效，再把切书与定位合并成一次宿主推进，避免中间态卡住。
+   */
+  goto(bookId, index) {
+    const { settings: { density } } = this.state
+    if (!bookId || !Number.isInteger(index) || index < 0) return Promise.resolve(null)
     const revision = ++this.revision
-    this.patch({ reading: true, readError: '' })
+    this.pending = null
+    this.patch({ reading: true, readError: '', error: '' })
     return this.enqueue(async () => {
       if (revision !== this.revision) return null
       try {
         const { passage, progress } = await api.advance({ bookId, density, index })
         const next = { ...this.state.progress, [bookId]: progress }
         if (revision !== this.revision) {
-          if (bookId === this.state.currentBookId) this.resetReader({ progress: next })
+          // 新跳转已在队列中时不能打断它；改段长触发的读段却可能早于本次落盘，要重新对齐。
+          if (this.state.reading && !this.pending) this.patch({ progress: next })
+          else this.resetReader({ currentBookId: bookId, progress: next })
           return null
         }
-        this.patch({ passage, progress: next, reading: false })
+        this.patch({ currentBookId: bookId, passage, progress: next, reading: false, readError: '' })
         return passage
       } catch (error) {
         if (revision === this.revision) this.patch({ readError: error.message, reading: false })

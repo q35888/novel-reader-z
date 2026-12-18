@@ -28,7 +28,7 @@ function isEditing(node) {
   const target = node instanceof HTMLElement ? node : null
   if (!target) return false
   if (target.isContentEditable) return true
-  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'))
+  return Boolean(target.closest('.nr-console, input, textarea, select, [contenteditable="true"]'))
 }
 
 /**

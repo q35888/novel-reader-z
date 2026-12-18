@@ -1,200 +1,177 @@
-import React, { useRef, useState } from 'react'
-import { api } from '../core/api.js'
+import React, { useEffect, useId, useRef, useState } from 'react'
+import { BOOK_EXTS } from '../../shared/defaults.js'
+import { bookProgress, shelfBooks } from '../core/library.js'
 import { store } from '../core/store.js'
-import { useStore } from '../core/useStore.js'
-import { Bar, Btn, Card } from './ui.jsx'
+import { BackupCard } from './BackupCard.jsx'
+import { Btn, Card, Icon, Search, Segmented } from './ui.jsx'
 
-function percentOf(book, progress, density) {
-  const total = book.counts?.[density] || progress?.total || 0
-  const index = progress?.index ?? book.progress?.index ?? 0
-  if (total <= 1) return index > 0 ? 100 : 0
-  return Math.min(100, (index / (total - 1)) * 100)
-}
-
-export function LibraryTab({ t }) {
-  const state = useStore()
-  const density = state.settings.density
+/** 在目录的换书菜单和书架拖放区使用同一个导入流程。 */
+export function useBookImport(t, perform) {
   const inputRef = useRef(null)
-  const [busy, setBusy] = useState(false)
-  const [over, setOver] = useState(false)
-  const [error, setError] = useState('')
-  const [openId, setOpenId] = useState('')
-  const [confirmId, setConfirmId] = useState('')
-  const [toc, setToc] = useState({ id: '', items: [] })
-
-  const importFiles = async (files) => {
+  const [version, setVersion] = useState(0)
+  const importFiles = files => {
     const list = Array.from(files || [])
     if (!list.length) return
-    setBusy(true)
-    setError('')
-    try {
+    perform(t('library.importing'), async () => {
       let last = null
-      for (const file of list) last = await store.importFile(file)
-      if (last?.id) await store.select(last.id)
-    } catch (cause) {
-      setError(cause.message || t('library.import.fail'))
-    } finally {
-      setBusy(false)
-    }
+      let count = 0
+      const errors = []
+      for (const file of list) {
+        try {
+          last = await store.importFile(file)
+          count++
+        } catch (cause) {
+          errors.push(`${file.name} · ${cause.message || t('library.import.fail')}`)
+        }
+      }
+      if (count) setVersion(value => value + 1)
+      if (last?.id && last.id !== store.state.currentBookId) await store.select(last.id)
+      const result = t('library.imported', { count })
+      if (errors.length) throw new Error([result, ...errors].join('\n'))
+      return result
+    })
   }
+  const input = <input ref={inputRef} type="file" accept={BOOK_EXTS.join(',')} multiple hidden
+    onChange={event => { importFiles(event.target.files); event.target.value = '' }} />
+  return { input, version, importFiles, browse: () => inputRef.current?.click() }
+}
 
-  const openToc = async (book) => {
-    if (openId === book.id) {
-      setOpenId('')
-      return
-    }
-    setOpenId(book.id)
-    setToc({ id: book.id, items: [] })
-    try {
-      const data = await api.outline(book.id, density)
-      setToc({ id: book.id, items: data.chapters || [] })
-    } catch (cause) {
-      setError(cause.message || t('library.toc.fail'))
-    }
-  }
+export function LibraryTab({ t, state, names, onPick, busy, perform, importer }) {
+  const managementId = useId()
+  const [managing, setManaging] = useState(false)
+  const [shelf, setShelf] = useState('all')
+  const [query, setQuery] = useState('')
+  const [over, setOver] = useState(false)
+  const [confirmId, setConfirmId] = useState('')
+  const books = shelfBooks(state.books, state.progress, shelf, query)
+  const empty = !state.books.length
 
-  const jump = async (book, index) => {
-    try {
-      await store.select(book.id)
-      await store.jump(index)
-      setOpenId('')
-    } catch (cause) {
-      setError(cause.message || t('library.toc.fail'))
-    }
-  }
-
-  const remove = async (book) => {
-    if (confirmId !== book.id) {
-      setConfirmId(book.id)
-      return
-    }
+  useEffect(() => setConfirmId(''), [state.currentBookId])
+  const reset = () => {
+    setShelf('all')
+    setQuery('')
     setConfirmId('')
-    try {
-      await store.remove(book.id)
-      if (openId === book.id) setOpenId('')
-    } catch (cause) {
-      setError(cause.message || t('library.delete.fail'))
-    }
   }
+
+  const refresh = () => perform(t('console.loading'), async () => {
+    setConfirmId('')
+    const next = await store.refresh()
+    if (!next.error) return t('shelf.refreshed')
+  })
+
+  const remove = id => perform(t('library.deleting'), async () => {
+    await store.remove(id)
+    setConfirmId('')
+    return t('library.deleted')
+  })
 
   return (
-    <div className="nr-pane">
-      {error ? <div className="nr-alert">{error}</div> : null}
-
-      <div
-        className="nr-drop"
-        data-over={over ? 'true' : 'false'}
-        data-busy={busy ? 'true' : 'false'}
-        role="button"
-        tabIndex={0}
-        onClick={() => inputRef.current?.click()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            inputRef.current?.click()
-          }
-        }}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setOver(false)
-          importFiles(event.dataTransfer?.files)
-        }}
-      >
-        <span>{busy ? t('library.importing') : t('library.import')}</span>
-        <small>{t('library.import.hint')}</small>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".txt,.md,.markdown,.epub"
-          multiple
-          hidden
-          onChange={(event) => {
-            importFiles(event.target.files)
-            event.target.value = ''
-          }}
-        />
+    <div className="nr-pane nr-library"
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.dataTransfer.dropEffect = busy ? 'none' : 'copy'
+        setOver(!busy)
+      }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOver(false) }}
+      onDrop={event => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        event.stopPropagation()
+        setOver(false)
+        if (!busy) importer.importFiles(event.dataTransfer.files)
+      }}>
+      {over && <div className="nr-drop-overlay" role="status">
+        <Icon name="upload" size={22} /><strong>{t('shelf.drop')}</strong>
+        <span>{t('library.import.hint')}</span>
+      </div>}
+      <div className="nr-shelf-tools">
+        {empty ? <span className="nr-note">{t('library.empty')}</span> :
+          <Segmented value={shelf} label={t('shelf.choose')}
+            onChange={value => { setShelf(value); setConfirmId('') }}
+            options={[
+              { value: 'all', label: t('shelf.all', { count: state.books.length }) },
+              { value: 'reading', label: t('shelf.reading') },
+              { value: 'unread', label: t('shelf.unread') },
+              { value: 'finished', label: t('shelf.finished') },
+            ]} />}
+        <div className="nr-shelf-actions">
+          {!empty && <Search label={t('shelf.search')} value={query}
+            onChange={value => { setQuery(value); setConfirmId('') }} />}
+          <Btn tone="ghost" disabled={busy} label={t('library.refresh')} title={t('library.refresh')} onClick={refresh}>
+            <Icon name="refresh" />
+          </Btn>
+          <button type="button" className="nr-btn" data-tone="ghost" title={t('shelf.manage')}
+            aria-label={managing ? t('shelf.done') : t('shelf.manage')} aria-expanded={managing}
+            aria-controls={managing ? managementId : undefined} disabled={busy}
+            onClick={() => { setManaging(!managing); setConfirmId('') }}>
+            {managing ? t('shelf.done') : t('shelf.manage.short')}
+          </button>
+          {!empty && <Btn tone="primary" label={t('library.import')} title={t('library.import.hint')}
+            disabled={busy} onClick={importer.browse}><Icon name="add" />{t('shelf.add')}</Btn>}
+        </div>
       </div>
-
-      <div style={{ height: 10 }} />
-
-      <Card>
-        {state.books.length === 0 ? (
-          <div className="nr-empty">{t('library.empty')}</div>
-        ) : (
-          state.books.map((book) => {
-            const progress = state.progress?.[book.id]
-            const percent = percentOf(book, progress, density)
-            const total = book.counts?.[density] || progress?.total || 0
-            const index = progress?.index ?? book.progress?.index ?? 0
-            const current = state.currentBookId === book.id
-            const open = openId === book.id
-            return (
-              <React.Fragment key={book.id}>
-                <div className="nr-book" data-current={current ? 'true' : 'false'} data-open={open ? 'true' : 'false'}>
-                  <button type="button" className="nr-book-main" onClick={() => store.select(book.id)}>
-                    <div className="nr-book-head">
-                      <span className="nr-book-title">{book.title}</span>
-                      {current ? <span className="nr-tag" data-tone="live">{t('library.current')}</span> : null}
-                      <span className="nr-book-meta nr-num">
-                        {total > 0 ? `${Math.min(index + 1, total)}/${total} · ${Math.round(percent)}%` : `${Math.round(book.bytes / 1024)} KB`}
+      {empty ? <div className="nr-first-book">
+        <Icon name="book" size={30} />
+        <Btn tone="primary" disabled={busy} onClick={importer.browse}><Icon name="add" />{t('library.import')}</Btn>
+        <span>{t('library.import.hint')}</span>
+      </div> :
+        <Card>
+          <div className="nr-books">
+            {!books.length && <div className="nr-empty">{query ? t('shelf.noMatch') : t('shelf.empty')}
+              <Btn onClick={reset}>{t('shelf.reset')}</Btn>
+            </div>}
+            {books.map(book => {
+              const { index, total, percent } = bookProgress(book, state.progress[book.id], state.settings.density)
+              const current = book.id === state.currentBookId
+              const title = names.get(book.id)
+              const progress = total ? t('shelf.progress', { index: index + 1, total, percent }) : `${Math.round(book.bytes / 1024)} KB`
+              return (
+                <div key={book.id} className="nr-book" data-current={current}>
+                  <div className="nr-book-row">
+                    <button type="button" className="nr-book-main" title={book.name} disabled={busy}
+                      aria-current={current || undefined} onClick={() => onPick(book.id, current)}
+                      aria-label={`${current ? t('library.toc') : t('shelf.select')} · ${title} · ${progress}`}>
+                      <span className="nr-book-cover" aria-hidden="true"><Icon name="mark" size={14} /></span>
+                      <span className="nr-book-info">
+                        <span className="nr-book-head">
+                          <span className="nr-book-title">{title}</span>
+                          {current && <span className="nr-tag">{t('shelf.current')}</span>}
+                        </span>
+                        <span className="nr-book-meta nr-num">
+                          {book.ext.toUpperCase()} · {progress}
+                        </span>
                       </span>
+                    </button>
+                    <div className="nr-book-actions">
+                      {!current && <Btn disabled={busy} label={`${t('shelf.select')} · ${title}`}
+                        onClick={() => onPick(book.id)}>{t('shelf.select')}</Btn>}
+                      <Btn disabled={busy} label={`${t('library.toc')} · ${title}`}
+                        onClick={() => onPick(book.id, true)}>{t('library.toc')}</Btn>
+                      {managing && <Btn tone="ghost" title={t('library.delete')} label={t('shelf.remove', { title })}
+                        disabled={busy} onClick={() => setConfirmId(confirmId === book.id ? '' : book.id)}>
+                        <Icon name="trash" />
+                      </Btn>}
                     </div>
-                    <Bar percent={percent} />
-                  </button>
-                  <div className="nr-book-actions">
-                    <Btn tone="ghost" onClick={() => openToc(book)}>
-                      {t('library.toc')}
-                    </Btn>
-                    <Btn tone={confirmId === book.id ? 'danger' : 'ghost'} onClick={() => remove(book)}>
-                      {confirmId === book.id ? t('library.delete.confirm') : t('library.delete')}
-                    </Btn>
                   </div>
+                  {managing && confirmId === book.id && <div className="nr-confirm" role="group" aria-label={t('library.delete.confirm')}>
+                    <span>{t('shelf.warning', { name: book.name })}</span>
+                    <Btn disabled={busy} onClick={() => setConfirmId('')}>{t('common.cancel')}</Btn>
+                    <Btn disabled={busy} tone="danger" onClick={() => remove(book.id)}>{t('library.delete.confirm')}</Btn>
+                  </div>}
                 </div>
-                {open ? (
-                  <div className="nr-toc">
-                    {toc.items.length === 0 ? (
-                      <div className="nr-empty">{t('library.loading')}</div>
-                    ) : (
-                      toc.items.map((chapter, i) => {
-                        const on = index >= chapter.index && (i === toc.items.length - 1 || index < toc.items[i + 1].index)
-                        return (
-                          <button
-                            key={`${chapter.index}-${i}`}
-                            type="button"
-                            data-on={on ? 'true' : 'false'}
-                            onClick={() => jump(book, chapter.index)}
-                          >
-                            <span className="nr-toc-idx nr-num">{String(i + 1).padStart(2, '0')}</span>
-                            <span>{chapter.title}</span>
-                          </button>
-                        )
-                      })
-                    )}
-                  </div>
-                ) : null}
-              </React.Fragment>
-            )
-          })
-        )}
-      </Card>
-
-      {state.invalid?.length ? (
-        <div className="nr-note" style={{ marginTop: 8 }}>{t('library.invalid', { count: state.invalid.length })}</div>
-      ) : null}
-      <div style={{ height: 10 }} />
-      <div className="nr-note" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {state.dir || t('library.dir')}
-        </span>
-        <Btn tone="ghost" onClick={() => store.refresh()}>
-          {t('library.refresh')}
-        </Btn>
-      </div>
+              )
+            })}
+          </div>
+        </Card>}
+      {state.invalid?.length > 0 && <div className="nr-note">{t('library.invalid', { count: state.invalid.length })}</div>}
+      {managing && <section id={managementId} className="nr-shelf-management" aria-label={t('shelf.manage')}>
+        {state.dir && <div className="nr-library-dir">
+          <Icon name="folder" /><span>{t('library.dir')}</span><bdi dir="ltr">{state.dir}</bdi>
+        </div>}
+        <BackupCard {...{ t, busy, perform, state }} />
+      </section>}
     </div>
   )
 }
