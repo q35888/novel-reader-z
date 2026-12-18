@@ -1,11 +1,22 @@
 {
-  "name": "novel-reader",
+  "name": "novel-reader-z",
   "version": "1.0.0",
-  "private": true,
   "description": "小说摸鱼 Z · 把本地 TXT / MD / EPUB 藏进工具行与思考行，按住 Option / Alt 点开阅读，支持无头与伪装抬头模式。",
   "type": "module",
   "main": "index.js",
   "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "novel",
+    "reader",
+    "epub"
+  ],
   "engines": {
     "dsh": "^0.3.0-rc.1",
     "node": ">=22.13.0"
@@ -39,7 +50,8 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "watch": "node scripts/build-client.mjs --watch",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "prepublishOnly": "npm run build && node --check client.js && npm test"
   },
   "devDependencies": {
     "esbuild": "^0.25.12",

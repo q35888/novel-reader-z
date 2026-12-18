@@ -2,7 +2,7 @@
 # 客户端半边由 dsh.client 声明，随 Web 入口加载。
 - insert:
     - id: novel-reader
-      name: 'novel-reader'
+      name: 'novel-reader-z'
       config:
         # 留空则用 $DSH_HOME/novel-reader/books；填绝对路径可指向自己的书库目录。
         booksDir: ''

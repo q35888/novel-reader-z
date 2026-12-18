@@ -39,7 +39,8 @@
 ## 安装与用法
 
 ```bash
-dsh plugin add github:q35888/novel-reader-z
+dsh plugin add novel-reader-z
+# 或从 GitHub 安装：dsh plugin add github:q35888/novel-reader-z
 ```
 
 或在本地构建后在 DeepSeek Harness 桌面端「插件」页添加目录并启用：

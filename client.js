@@ -1,6 +1,6 @@
 /* 由 src/client/ 构建，勿手改。运行 npm run build。 */
 window.__ModuleLoader__.load({
-  id: 'novel-reader',
+  id: 'novel-reader-z',
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
