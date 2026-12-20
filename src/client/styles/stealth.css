@@ -31,7 +31,8 @@
 /* 老板键：整页瞬隐，原生内容不动 */
 html.nr-boss-hide .nr-block,
 html.nr-boss-hide .nr-pill,
-html.nr-boss-hide .nr-panel {
+html.nr-boss-hide .nr-panel,
+html.nr-boss-hide .nr-console {
   display: none !important;
 }
 
@@ -117,6 +118,14 @@ html.nr-boss-hide .nr-panel {
 }
 .nr-block[data-disguise='log'] .nr-chapter {
   font-family: inherit;
+}
+.nr-block[data-disguise='log'] .nr-bar-progress > i {
+  background: var(--nr-ink-2);
+  opacity: 0;
+  transition: width 0.45s var(--nr-ease), opacity 0.2s var(--nr-ease);
+}
+.nr-block[data-disguise='log']:hover .nr-bar-progress > i {
+  opacity: 0.28;
 }
 
 .nr-count {

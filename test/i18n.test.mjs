@@ -25,8 +25,8 @@ test('英文回退到自身字典，缺键回退键名', () => {
 
 test('参数插值', () => {
   const t = createT('zh')
-  assert.equal(t('style.restore.done', { count: 3 }), '已合并 3 条进度')
-  assert.equal(t('style.restore.done'), '已合并 {count} 条进度')
+  assert.equal(t('library.imported', { count: 3 }), '已导入 3 本')
+  assert.equal(t('library.imported'), '已导入 {count} 本')
 })
 
 test('两份字典键集合一致', () => {

@@ -6,11 +6,30 @@ import { fontStack } from '../../shared/fonts.js'
 import { store } from '../core/store.js'
 import { measurePages } from './pages.js'
 
-// 只保留当前段的页首。刷新书库会换对象，书、密度、段号和原文都一致才接读。
+// 只保留当前段的轻量元信息，避免长期持有整段正文字符串。
 let bookmark
 
-function samePassage(a, b) {
-  return a && a.bookId === b.bookId && a.density === b.density && a.index === b.index && a.text === b.text
+function passageSignature(passage) {
+  const text = passage.text || ''
+  return {
+    bookId: passage.bookId,
+    density: passage.density,
+    index: passage.index,
+    textLen: text.length,
+    head: text.slice(0, 16),
+    tail: text.slice(-16),
+  }
+}
+
+function samePassage(mark, passage) {
+  if (!mark || !passage) return false
+  const text = passage.text || ''
+  return mark.bookId === passage.bookId
+    && mark.density === passage.density
+    && mark.index === passage.index
+    && mark.textLen === text.length
+    && mark.head === text.slice(0, 16)
+    && mark.tail === text.slice(-16)
 }
 
 const ICONS = {
@@ -125,7 +144,14 @@ export class ReadingBlock {
     this.area.append(this.root)
     this.renderSkeleton()
     this.syncButtons()
-    this.resize = new ResizeObserver(() => this.paginate())
+    this.resizeFrame = 0
+    this.resize = new ResizeObserver(() => {
+      if (this.resizeFrame || this.destroyed) return
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.resizeFrame = 0
+        this.paginate()
+      })
+    })
     this.resize.observe(this.body)
     this.onFonts = () => this.paginate()
     document.fonts.addEventListener('loadingdone', this.onFonts)
@@ -192,7 +218,7 @@ export class ReadingBlock {
     const previous = this.passage
     this.passage = passage
     this.pages = []
-    this.anchor = samePassage(bookmark?.passage, passage) ? bookmark.offset : 0
+    this.anchor = samePassage(bookmark, passage) ? bookmark.offset : 0
     if (this.backwards && previous?.bookId === passage.bookId && passage.index === previous.index - 1) {
       this.anchor = Infinity
     }
@@ -221,7 +247,7 @@ export class ReadingBlock {
     this.page = index
     const page = this.pages[index]
     if (remember) this.anchor = page.offset
-    bookmark = { passage: this.passage, offset: this.anchor }
+    bookmark = { ...passageSignature(this.passage), offset: this.anchor }
     this.textNode.style.transform = `translateX(${-page.x}px)`
     this.syncButtons()
   }
@@ -247,6 +273,10 @@ export class ReadingBlock {
 
   showMessage(message) {
     this.titleNode.textContent = ''
+    this.sepNode.textContent = ''
+    this.chapterNode.textContent = ''
+    this.countNode.textContent = ''
+    this.progressFill.style.width = '0%'
     this.textNode.style.transform = ''
     this.body.replaceChildren()
     this.textNode.dataset.empty = 'true'
@@ -333,6 +363,10 @@ export class ReadingBlock {
     this.destroyed = true
     this.unsubscribe?.()
     this.resize?.disconnect()
+    if (this.resizeFrame) {
+      cancelAnimationFrame(this.resizeFrame)
+      this.resizeFrame = 0
+    }
     document.fonts.removeEventListener('loadingdone', this.onFonts)
     clearTimeout(this.toastTimer)
     this.root.remove()

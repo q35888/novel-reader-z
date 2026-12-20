@@ -57,3 +57,23 @@ test('分章：以感叹号收尾的正文句子不算标题', () => {
   const chapters = splitChapters('第108章 云州商会总部\n\n第二章我们就讨论到这里，别再提了！')
   assert.equal(chapters.length, 1)
 })
+
+test('分章：逗号收尾的正文行不误判为标题且不吞字', () => {
+  const chapters = splitChapters('第一章 起\n正文一。\n第二章的内容还没有写完，明天补\n第三章 落\n正文三。')
+  assert.equal(chapters.length, 2)
+  assert.match(chapters[0].text, /第二章的内容还没有写完，明天补/)
+})
+
+test('分章：Markdown ATX 标题分章且忽略代码块', () => {
+  const md = '# 第一节 起\n正文一。\n```\n# 不是标题\n```\n## 第二节 落\n正文二。'
+  const chapters = splitChapters(md, { markdown: true })
+  assert.equal(chapters.length, 2)
+  assert.equal(chapters[0].title, '第一节 起')
+  assert.equal(chapters[1].title, '第二节 落')
+})
+
+test('分章：超长单章退化分块时保留原标题', () => {
+  const chapters = splitChapters(`第一章 独篇\n${'很长的一段文字。'.repeat(2000)}`)
+  assert.ok(chapters.length > 1)
+  assert.equal(chapters[0].title, `第一章 独篇 (1/${chapters.length})`)
+})

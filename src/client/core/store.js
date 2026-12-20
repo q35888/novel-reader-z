@@ -62,8 +62,13 @@ class Store {
     const wasReading = this.state.reading || this.state.passage || this.state.readError
     this.revision++
     this.pending = null
-    this.patch({ ...change, passage: null, reading: false, readError: '' })
-    if (wasReading && this.state.currentBookId) this.read()
+    const nextBookId = Object.prototype.hasOwnProperty.call(change, 'currentBookId')
+      ? change.currentBookId
+      : this.state.currentBookId
+    const shouldRead = Boolean(wasReading && nextBookId)
+    // 在 emit 前就标为 reading: true，防止订阅者在回调内同步触发 read() 造成重入乱序
+    this.patch({ ...change, passage: null, reading: shouldRead, readError: '' })
+    if (shouldRead) this.read(true)
   }
 
   load() {
@@ -99,14 +104,14 @@ class Store {
     return settings
   }
 
-  flushSettings() {
+  flushSettings(keepalive = false) {
     clearTimeout(this.timer)
     if (!this.dirty) return this.writes
     const settings = this.state.settings
     if (this.state.saveError) this.patch({ saveStatus: 'saving', saveError: '' })
     return this.enqueue(async () => {
       try {
-        await api.settings(settings)
+        await api.settings(settings, keepalive ? { keepalive: true } : undefined)
         if (this.state.settings === settings) {
           this.dirty = false
           this.patch({ saveStatus: 'saved', saveError: '' })
@@ -160,11 +165,11 @@ class Store {
     return result
   }
 
-  read() {
+  read(force = false) {
     const { currentBookId: bookId, settings: { density }, passage } = this.state
     if (!bookId) return Promise.resolve(null)
     if (this.pending) return this.pending
-    if (this.state.reading) return this.writes.then(() => this.state.passage)
+    if (!force && this.state.reading) return this.writes.then(() => this.state.passage)
     if (passage && !this.state.readError) return Promise.resolve(passage)
     const revision = ++this.revision
     this.pending = api.passage({ bookId, density }).then(result => {
@@ -177,7 +182,7 @@ class Store {
     }).finally(() => {
       if (revision === this.revision) this.pending = null
     })
-    this.patch({ reading: true, readError: '' })
+    if (!this.state.reading || this.state.readError) this.patch({ reading: true, readError: '' })
     return this.pending
   }
 

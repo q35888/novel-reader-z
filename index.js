@@ -16,6 +16,9 @@ export function apply(ctx, config) {
       auth: 'required',
       handler: createHandler(library),
     })
-    return () => dispose()
+    return () => {
+      dispose()
+      library.dispose()
+    }
   })
 }

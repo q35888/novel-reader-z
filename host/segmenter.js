@@ -33,7 +33,40 @@ function isHeading(line) {
     return rest.replace(/[！？!?\s]/g, '').length <= 24
   }
   // 其余情况：标题通常独立成行，不以句末标点结尾
-  return !/[。…”』」]$/.test(text)
+  if (/[。…”』」，,；;]$/.test(text)) return false
+  // 正文句子常出现「第X章的……，……」无分隔符后接句中标点，不应误拆章节或吞句
+  if (rest && !/^[\s:：、·—－-]/.test(rest) && /[，,；;。]/.test(rest)) return false
+  return true
+}
+
+const MD_HEADING = /^\s{0,3}(#{1,3})\s+(.+?)\s*#*$/
+
+function splitMarkdownChapters(lines) {
+  const chapters = []
+  let title = ''
+  let body = []
+  let inFence = false
+  const flush = () => {
+    const content = body.join('\n').trim()
+    if (!content && !title) return
+    chapters.push({ title: title || '', text: content })
+  }
+  for (const line of lines) {
+    if (/^\s{0,3}(?:```|~~~)/.test(line)) inFence = !inFence
+    const match = !inFence ? MD_HEADING.exec(line) : null
+    if (match) {
+      const heading = match[2].trim()
+      if (heading && heading.length <= 64) {
+        flush()
+        title = heading.slice(0, 48)
+        body = []
+        continue
+      }
+    }
+    body.push(line)
+  }
+  flush()
+  return chapters.filter((chapter) => chapter.text)
 }
 
 /** 长文本按视觉宽度切块，用于没有章节标记的书。 */
@@ -79,9 +112,11 @@ function chunkText(text, width) {
 
 /**
  * 按章节标记切分；没有标记的书按 DENSITY 宽度的 14 倍左右切成「第 N 部分」。
+ * @param {string} rawText
+ * @param {{ markdown?: boolean }} [options]
  * @returns {{ title: string, text: string }[]}
  */
-export function splitChapters(rawText) {
+export function splitChapters(rawText, { markdown = false } = {}) {
   const text = String(rawText).replace(/\r\n?/g, '\n').trim()
   if (!text) return []
 
@@ -108,11 +143,28 @@ export function splitChapters(rawText) {
   flush()
 
   const real = chapters.filter((chapter) => chapter.text)
-  // 只有一章或干脆没切出章节标记时，退化成等宽分块
+  // 没有切出多章时，对 Markdown 文档或含 ATX 标题的文本回退按 # 标题分章
+  if (real.length <= 1) {
+    const mdChapters = splitMarkdownChapters(lines)
+    if (mdChapters.length >= 2 || (markdown && mdChapters.length === 1 && mdChapters[0].title)) {
+      if (mdChapters.length >= 2) {
+        return mdChapters.map((chapter, i) => ({
+          title: chapter.title || `第 ${i + 1} 部分`,
+          text: chapter.text,
+        }))
+      }
+      if (!chapters[0]?.title) chapters[0] = mdChapters[0]
+    }
+  }
+  // 只有一章或干脆没切出章节标记时，退化成等宽分块；若原单章有标题则保留前缀
   if (real.length <= 1) {
     const chunks = chunkText(text, DENSITY_WIDTH.long * 14)
-    if (chunks.length <= 1) return [{ title: chapters[0]?.title || '', text }]
-    return chunks.map((chunk, i) => ({ title: `第 ${i + 1} 部分`, text: chunk }))
+    const singleTitle = real[0]?.title || chapters[0]?.title || ''
+    if (chunks.length <= 1) return [{ title: singleTitle, text }]
+    return chunks.map((chunk, i) => ({
+      title: singleTitle ? `${singleTitle} (${i + 1}/${chunks.length})` : `第 ${i + 1} 部分`,
+      text: chunk,
+    }))
   }
   return real.map((chapter, i) => ({
     title: chapter.title || `第 ${i + 1} 部分`,

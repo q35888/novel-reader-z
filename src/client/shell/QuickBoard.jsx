@@ -35,6 +35,8 @@ export function QuickBoard({ t }) {
   const [geom, setGeom] = useState(() => readGeom() || defaultGeom())
   const panelRef = useRef(null)
   const dragRef = useRef(null)
+  const geomRef = useRef(geom)
+  geomRef.current = geom
 
   useEffect(() => board.subscribe(() => setOpen(board.get())), [])
 
@@ -84,21 +86,23 @@ export function QuickBoard({ t }) {
   const moveDrag = (event) => {
     if (!dragRef.current) return
     const width = panelRef.current?.offsetWidth || 420
-    setGeom(clampGeom(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, width))
+    const next = clampGeom(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, width)
+    geomRef.current = next
+    setGeom(next)
   }
 
   const endDrag = () => {
     if (!dragRef.current) return
     dragRef.current = null
     try {
-      localStorage.setItem(GEOM_KEY, JSON.stringify(geom))
+      localStorage.setItem(GEOM_KEY, JSON.stringify(geomRef.current))
     } catch {
       // 隐私模式下写不了 localStorage，不影响使用
     }
   }
 
   return (
-    <div className="nr-panel" style={{ left: geom.x, top: geom.y }} ref={panelRef}>
+    <div className="nr-panel" role="dialog" aria-label={t('panel.title')} style={{ left: geom.x, top: geom.y }} ref={panelRef}>
       <header
         className="nr-panel-head"
         onPointerDown={startDrag}
@@ -109,7 +113,7 @@ export function QuickBoard({ t }) {
         <span className="nr-panel-title">{t('panel.title')}</span>
         <div className="nr-tools">
           <button type="button" className="nr-ic" aria-label={t('common.close')} onClick={() => board.toggle(false)}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+            <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
               <path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" />
             </svg>
           </button>

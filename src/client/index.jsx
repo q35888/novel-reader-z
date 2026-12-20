@@ -33,6 +33,23 @@ export function apply(ctx) {
   })
   // 隐蔽挂载器不依赖任何插槽，装上就自己听点击
   ctx.effect(() => installStealth({ t }))
+  // 页面离场或插件卸载时刷出未落盘的设置防抖，卸载时注销全局监听
+  ctx.effect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return
+    const flushOnExit = () => {
+      if (store.dirty) store.flushSettings(true)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushOnExit()
+    }
+    window.addEventListener('pagehide', flushOnExit)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', flushOnExit)
+      document.removeEventListener('visibilitychange', onVisibility)
+      flushOnExit()
+    }
+  })
 
   // 头像设置和插件详情是两个独立入口，复用同一个书架与进度。
   ctx.slots.inject('settings.section', () =>

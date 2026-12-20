@@ -88,6 +88,9 @@ test('章号 0 不误选 10，英文标题中的章号不使用前缀匹配', ()
   assert.equal(filterChapters(items, '0').length, 0)
   assert.equal(resolveChapter(items, 'Chapter 10'), 0)
   assert.equal(resolveChapter(items, '第0章'), -1)
+  assert.equal(chapterNumber('第一卷 第十章 雨'), 10)
+  assert.equal(chapterNumber('第一卷 第十一章 风'), 11)
+  assert.equal(chapterNumber('第一卷 启程'), 1)
 })
 
 test('同名书用文件名区分，普通书名保持简短', async () => {
@@ -326,6 +329,34 @@ test('恢复预览不写书库：缺书跳过、只合并较新进度，与实�
   assert.deepEqual(to.restore(full), { added: 1, merged: 1, skipped: 0 })
   assert.throws(() => previewRestore({}, state))
   assert.throws(() => previewRestore({ ...full, books: [{ name: '../逃逸.txt' }] }, state))
+  const nullProgress = {
+    format: 'novel-reader-backup',
+    books: [{ name: sourceBooks[1].name }],
+    progress: { [ids[1]]: { index: null, updatedAt: Date.now() + 20000 } },
+  }
+  assert.equal(previewRestore(nullProgress, state).merged, 0)
+})
+
+test('resetReader 不触发重入 emit，订阅者收到一致状态序列', async (t) => {
+  const a = []
+  const b = []
+  t.mock.method(api, 'passage', () => new Promise(() => {}))
+  store.patch({ currentBookId: 'A', passage: { bookId: 'A', index: 0, text: 'hi' }, reading: false })
+  const unsubA = store.subscribe(() => {
+    a.push({ passage: Boolean(store.state.passage), reading: store.state.reading })
+    if (!store.state.passage && !store.state.reading && store.state.currentBookId) store.read()
+  })
+  const unsubB = store.subscribe(() => {
+    b.push({ passage: Boolean(store.state.passage), reading: store.state.reading })
+  })
+  try {
+    store.resetReader({ currentBookId: 'B' })
+    assert.deepEqual(a, [{ passage: false, reading: true }])
+    assert.deepEqual(b, [{ passage: false, reading: true }])
+  } finally {
+    unsubA()
+    unsubB()
+  }
 })
 
 test('长设置页的保存与重试持续可见，书架按钮和搜索键按实际行为声明', () => {

@@ -2,10 +2,11 @@ import { t } from './i18n.js'
 
 const BASE = '/api/novel-reader'
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, keepalive } = {}) {
   const response = await fetch(BASE + path, {
     method,
     credentials: 'same-origin',
+    ...(keepalive ? { keepalive: true } : {}),
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
@@ -37,7 +38,7 @@ export const api = {
   select: (bookId) => request('/select', { method: 'POST', body: { bookId } }),
   importBook: (body) => request('/import', { method: 'POST', body }),
   remove: (id) => request('/delete', { method: 'POST', body: { id } }),
-  settings: (patch) => request('/settings', { method: 'POST', body: { patch } }),
+  settings: (patch, options) => request('/settings', { method: 'POST', body: { patch }, ...options }),
   backup: (withText) => request(`/backup${withText ? '?text=1' : ''}`),
   restore: (backup) => request('/restore', { method: 'POST', body: { backup } }),
 }

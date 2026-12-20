@@ -6,14 +6,22 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { BOOK_EXTS, DENSITY_ORDER } from '../src/shared/defaults.js'
-import { parseEpub, EpubError } from './epub.js'
+import { decodeRawText, parseEpub, EpubError } from './epub.js'
 import { indexAt, legacyOffsets, remapIndex, segmentBook, splitChapters } from './segmenter.js'
 import { readState, writeState } from './state.js'
 
 export const MAX_BOOK_BYTES = 12 * 1024 * 1024
+/** 含正文的备份导出上限（base64 编码后约 16 MB，匹配前端 18 MB 恢复上限）。 */
+export const MAX_BACKUP_TEXT_BYTES = 12 * 1024 * 1024
 const PASSAGE_CACHE_LIMIT = 3
+const CHAPTER_CACHE_LIMIT = 4
 
-export class LibraryError extends Error {}
+export class LibraryError extends Error {
+  constructor(message, status = 400) {
+    super(message)
+    this.status = status
+  }
+}
 
 /** 书库目录：配置优先，否则 $DSH_HOME/novel-reader/books。 */
 export function resolveLibraryDir(config) {
@@ -44,33 +52,26 @@ export function decodeId(id) {
 
 /** 只允许书库目录下的纯文件名，扩展名在白名单里。 */
 export function assertName(name) {
-  const base = path.basename(String(name || ''))
-  if (!base || base === '.' || base === '..' || base.includes('\0')) throw new LibraryError('非法的文件名')
-  if (!/\.(txt|md|markdown|epub)$/i.test(base)) throw new LibraryError('只支持 TXT / MD / EPUB')
-  return base
-}
-
-function decodeWith(label, buf) {
-  return new TextDecoder(label, { fatal: false }).decode(buf)
-}
-
-/** 依次尝试 utf-8 → gb18030 → big5，取替换字符最少的一份。 */
-export function decodeText(buf) {
-  const data = buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf ? buf.subarray(3) : buf
-  let best = null
-  for (const label of ['utf-8', 'gb18030', 'big5']) {
-    let text = ''
-    try {
-      text = decodeWith(label, data)
-    } catch {
-      continue
-    }
-    const bad = (text.match(/\uFFFD/g) || []).length
-    if (!best || bad < best.bad) best = { text, bad }
-    if (bad === 0) break
+  if (typeof name !== 'string') throw new LibraryError('非法的文件名')
+  if (!name || name === '.' || name === '..' || /[/\\\0]/.test(name)) {
+    throw new LibraryError('非法的文件名')
   }
-  if (!best) throw new LibraryError('无法识别文件编码')
-  return best.text.replace(/\r\n?/g, '\n')
+  if (path.basename(name) !== name) throw new LibraryError('非法的文件名')
+  const match = name.match(/\.(txt|md|markdown|epub)$/i)
+  if (!match) throw new LibraryError('只支持 TXT / MD / EPUB')
+  const stem = name.slice(0, -match[0].length)
+  if (!stem || !stem.trim()) throw new LibraryError('非法的文件名')
+  return name
+}
+
+/** 兼容 UTF-16/UTF-8 BOM、少量坏字节 UTF-8 容错以及 GB18030/Big5 回退。 */
+export function decodeText(buf) {
+  try {
+    return decodeRawText(buf)
+  } catch (cause) {
+    if (cause instanceof EpubError) throw new LibraryError(cause.message)
+    throw cause
+  }
 }
 
 /** 文件名 → 展示标题：去扩展名，去常见的站点后缀。 */
@@ -107,6 +108,20 @@ export class Library {
 
   save() {
     writeState(this.file, this.state)
+  }
+
+  dispose() {
+    this.chapters.clear()
+    this.passages.clear()
+    this.invalid.clear()
+  }
+
+  cacheChapters(id, record) {
+    if (this.chapters.has(id)) this.chapters.delete(id)
+    this.chapters.set(id, record)
+    while (this.chapters.size > CHAPTER_CACHE_LIMIT) {
+      this.chapters.delete(this.chapters.keys().next().value)
+    }
   }
 
   files() {
@@ -157,12 +172,7 @@ export class Library {
         changed = true
       }
     }
-    for (const id of Object.keys(this.state.progress)) {
-      if (!alive.has(id)) {
-        delete this.state.progress[id]
-        changed = true
-      }
-    }
+    // 仅在显式删除书籍时清理进度，防止书库临时卸载或外部改名导致阅读进度永久丢失
     if (this.state.currentBookId && !alive.has(this.state.currentBookId)) {
       this.state.currentBookId = ''
       changed = true
@@ -177,11 +187,16 @@ export class Library {
     if (!stat) throw new LibraryError('文件不存在')
     const id = encodeId(name)
     const cached = this.chapters.get(id)
-    if (cached && cached.size === stat.size && cached.mtime === stat.mtime) return cached
+    if (cached && cached.size === stat.size && cached.mtime === stat.mtime) {
+      // 命中时刷新 LRU 顺序
+      this.chapters.delete(id)
+      this.chapters.set(id, cached)
+      return cached
+    }
 
     const record = this.decode(name, fs.readFileSync(file))
     Object.assign(record, stat)
-    this.chapters.set(id, record)
+    this.cacheChapters(id, record)
     for (const key of this.passages.keys()) if (key.startsWith(`${id}|`)) this.passages.delete(key)
     return record
   }
@@ -197,14 +212,24 @@ export class Library {
         if (cause instanceof EpubError) throw new LibraryError(cause.message)
         throw cause
       }
-      raw = parsed.chapters.map((chapter) => `${chapter.title ? `${chapter.title}\n\n` : ''}${chapter.text}`).join('\n\n')
+      // 正文首行已包含章节标题时不再重复拼接
+      raw = parsed.chapters
+        .map((chapter) => {
+          const head = chapter.title?.trim() || ''
+          const text = chapter.text || ''
+          if (!head) return text
+          const firstLine = text.split('\n', 1)[0].trim()
+          if (firstLine === head || (head.length >= 60 && firstLine.startsWith(head))) return text
+          return `${head}\n\n${text}`
+        })
+        .join('\n\n')
       title = parsed.title || titleOf(name)
     } else {
       raw = decodeText(buf)
       title = titleOf(name)
     }
 
-    const chapters = splitChapters(raw)
+    const chapters = splitChapters(raw, { markdown: /\.(md|markdown)$/i.test(name) })
     if (!chapters.length) throw new LibraryError('没有可阅读的正文')
     const counts = {}, offsets = {}
     let length
@@ -350,7 +375,7 @@ export class Library {
     fs.writeFileSync(dest, buf, { flag: 'wx' })
     const id = encodeId(finalName)
     const mtime = statOf(dest).mtime
-    this.chapters.set(id, { ...parsed, size:buf.length, mtime })
+    this.cacheChapters(id, { ...parsed, size: buf.length, mtime })
     this.state.index[id] = {
       layout: 2,
       size: buf.length,
@@ -366,8 +391,18 @@ export class Library {
   remove(id) {
     const name = decodeId(id)
     const file = path.join(this.dir, name)
-    if (!this.dir.startsWith(path.dirname(file)) && fs.existsSync(file)) {
-      throw new LibraryError('拒绝删除书库外的文件')
+    try {
+      const info = fs.lstatSync(file)
+      if (info.isSymbolicLink() || !info.isFile()) throw new LibraryError('拒绝删除非常规文件')
+      const realDir = fs.realpathSync(this.dir)
+      const realFile = fs.realpathSync(file)
+      const rel = path.relative(realDir, realFile)
+      if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+        throw new LibraryError('拒绝删除书库外的文件')
+      }
+    } catch (cause) {
+      if (cause instanceof LibraryError) throw cause
+      if (cause.code !== 'ENOENT') throw new LibraryError('删除失败')
     }
     try {
       fs.unlinkSync(file)
@@ -412,12 +447,19 @@ export class Library {
   }
 
   backup({ withText = false } = {}) {
+    const files = this.files()
+    if (withText) {
+      const totalBytes = files.reduce((sum, file) => sum + file.size, 0)
+      if (totalBytes > MAX_BACKUP_TEXT_BYTES) {
+        throw new LibraryError('书库总大小超过 12 MB 备份上限，请使用不含正文的进度备份', 413)
+      }
+    }
     const books = withText
-      ? this.files().map((file) => ({
+      ? files.map((file) => ({
           name: file.name,
           data: fs.readFileSync(path.join(this.dir, file.name)).toString('base64'),
         }))
-      : this.files().map((file) => ({ name: file.name }))
+      : files.map((file) => ({ name: file.name }))
     return {
       format: 'novel-reader-backup',
       version: 1,
@@ -458,13 +500,15 @@ export class Library {
       const id = encodeId(name)
       if (!this.state.index[id] || this.invalid.has(id)) { skipped++; continue }
       const incoming = backup.progress?.[id]
-      if (incoming && Number.isFinite(Number(incoming.index))) {
+      const validIndex = typeof incoming?.index === 'number' && Number.isFinite(incoming.index) && incoming.index >= 0
+      if (validIndex) {
         const local = this.state.progress[id]
         if (!local || Number(incoming.updatedAt || 0) > Number(local.updatedAt || 0)) {
+          const validOffset = Number.isSafeInteger(incoming.offset) && incoming.offset >= 0 ? incoming.offset : undefined
           this.state.progress[id] = this.project(id, {
-            offset: incoming.offset,
+            offset: validOffset,
             density: DENSITY_ORDER.includes(incoming.density) ? incoming.density : undefined,
-            index: Math.max(0, Math.floor(Number(incoming.index))),
+            index: Math.floor(incoming.index),
             total: Math.max(0, Math.floor(Number(incoming.total) || 0)),
             updatedAt: Number(incoming.updatedAt) || Date.now(),
           })

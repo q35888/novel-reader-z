@@ -10,12 +10,18 @@ import { API_PREFIX, createHandler } from '../host/routes.js'
 const SAMPLE = '第一章 起\n\n他走在雨里。灯一盏一盏亮起来。\n\n第二章 落\n\n天亮之前，雨停了。'
 
 /** 起一个真实的 HTTP 服务，验证客户端会用到的那几条接口。 */
-async function serve() {
+async function serve(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'novel-routes-'))
   const library = new Library({ booksDir: path.join(dir, 'books') })
   const server = http.createServer(createHandler(library))
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}${API_PREFIX}`
+  if (t) {
+    t.after(async () => {
+      await new Promise((resolve) => server.close(resolve))
+      fs.rmSync(dir, { recursive: true, force: true })
+    })
+  }
   return {
     library,
     base,
@@ -23,10 +29,12 @@ async function serve() {
   }
 }
 
-test('接口：空库状态与 404 兜底', async () => {
-  const app = await serve()
+test('接口：空库状态与 404 兜底', async (t) => {
+  const app = await serve(t)
   try {
-    const state = await (await fetch(`${app.base}/state`)).json()
+    const res = await fetch(`${app.base}/state`)
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+    const state = await res.json()
     assert.deepEqual(state.books, [])
     assert.equal(state.currentBookId, '')
     assert.equal(state.settings.density, 'medium')
@@ -36,8 +44,8 @@ test('接口：空库状态与 404 兜底', async () => {
   }
 })
 
-test('接口：导入后能取到正文并推进进度', async () => {
-  const app = await serve()
+test('接口：导入后能取到正文并推进进度', async (t) => {
+  const app = await serve(t)
   try {
     const imported = await (
       await fetch(`${app.base}/import`, {
@@ -79,8 +87,8 @@ test('接口：导入后能取到正文并推进进度', async () => {
   }
 })
 
-test('接口：设置校验与备份导出', async () => {
-  const app = await serve()
+test('接口：设置校验与备份导出', async (t) => {
+  const app = await serve(t)
   try {
     const patched = await (
       await fetch(`${app.base}/settings`, {
@@ -106,4 +114,25 @@ test('接口：设置校验与备份导出', async () => {
   } finally {
     await app.close()
   }
+})
+
+test('接口：POST 非对象请求体返回 400，超大请求体返回 413', async (t) => {
+  const app = await serve(t)
+  for (const route of ['/select', '/advance', '/import', '/delete', '/settings', '/restore']) {
+    for (const payload of ['null', '[]', '"str"']) {
+      const res = await fetch(`${app.base}${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+      })
+      assert.equal(res.status, 400, `${route} ${payload}`)
+      assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
+    }
+  }
+  const huge = await fetch(`${app.base}/import`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: 'x'.repeat(20 * 1024 * 1024),
+  })
+  assert.equal(huge.status, 413)
 })

@@ -165,7 +165,14 @@ export function LibraryTab({ t, state, names, onPick, busy, perform, importer })
             })}
           </div>
         </Card>}
-      {state.invalid?.length > 0 && <div className="nr-note">{t('library.invalid', { count: state.invalid.length })}</div>}
+      {state.invalid?.length > 0 && (
+        <div className="nr-note">
+          <div>{t('library.invalid', { count: state.invalid.length })}</div>
+          {state.invalid.map((item) => (
+            <div key={item.name}>{item.name}{item.error ? ` · ${item.error}` : ''}</div>
+          ))}
+        </div>
+      )}
       {managing && <section id={managementId} className="nr-shelf-management" aria-label={t('shelf.manage')}>
         {state.dir && <div className="nr-library-dir">
           <Icon name="folder" /><span>{t('library.dir')}</span><bdi dir="ltr">{state.dir}</bdi>

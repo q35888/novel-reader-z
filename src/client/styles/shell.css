@@ -33,7 +33,7 @@
 
 .nr-panel {
   position: fixed;
-  z-index: 2147483000;
+  z-index: 1000;
   /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */
   pointer-events: auto;
   width: min(440px, calc(100vw - 20px));
@@ -87,4 +87,7 @@
 }
 .nr-panel-body .nr-console {
   padding-bottom: 4px;
+}
+.nr-panel-body .nr-feedback {
+  background: var(--nr-bg-base);
 }

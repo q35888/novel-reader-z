@@ -2,6 +2,7 @@
 
 const CN_DIGITS = { 零: 0, 〇: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 }
 const CN_UNITS = { 十: 10, 百: 100, 千: 1000, 万: 10000 }
+const VOLUME_PREFIX = /^第\s*(?:[0-9]+|[零〇一二两三四五六七八九十百千万]+)\s*卷\s*/
 const CHAPTER_PREFIX = /^\s*第\s*([0-9]+|[零〇一二两三四五六七八九十百千万]+)\s*(?:章|节|回|卷|篇|集|幕|部(?!分))/
 
 function chineseToInt(text) {
@@ -41,7 +42,11 @@ function normalize(value) {
 /** 从原始标题取章号，序章和自动生成的“第 N 部分”不算带章号的标题。 */
 export function chapterNumber(title) {
   const text = normalize(title)
-  const match = text.match(CHAPTER_PREFIX) || text.match(/^chapter\s+(\d+)\b/)
+  // “第一卷 第十章”先剥离前置卷标，避免所有章节都被识别成卷号 1
+  const withoutVolume = text.replace(VOLUME_PREFIX, '')
+  const match = (withoutVolume !== text && (withoutVolume.match(CHAPTER_PREFIX) || withoutVolume.match(/^chapter\s+(\d+)\b/)))
+    || text.match(CHAPTER_PREFIX)
+    || text.match(/^chapter\s+(\d+)\b/)
   if (!match) return null
   const value = tokenToInt(match[1])
   return Number.isSafeInteger(value) && value >= 0 ? value : null

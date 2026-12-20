@@ -31,7 +31,7 @@ export function previewRestore(backup, state) {
     }
     const id = local.get(name) ?? bookId(name)
     const incoming = backup.progress?.[id]
-    if (!incoming || !Number.isFinite(Number(incoming.index))) continue
+    if (typeof incoming?.index !== 'number' || !Number.isFinite(incoming.index) || incoming.index < 0) continue
     const saved = state.progress[id]
     if (!saved || Number(incoming.updatedAt || 0) > Number(saved.updatedAt || 0)) result.merged++
     else result.kept++

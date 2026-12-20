@@ -5,6 +5,7 @@
 import { regionOfTool } from '../../shared/defaults.js'
 import { releaseStyle, retainStyle } from '../core/style.js'
 import { store } from '../core/store.js'
+import { board } from '../shell/board.js'
 import { ReadingBlock } from './ReadingBlock.js'
 
 const ROW = '[data-disclosure-row]'
@@ -44,11 +45,25 @@ export function installStealth({ t }) {
   let lastArea = null
   let observer = null
   let frame = 0
+  let openFrame = 0
   let openTries = 0
   let bossHidden = false
   let disposed = false
 
+  const cancelWait = () => {
+    if (openFrame) {
+      cancelAnimationFrame(openFrame)
+      openFrame = 0
+    }
+  }
+
+  const setBossHidden = (next) => {
+    bossHidden = next
+    document.documentElement.classList.toggle('nr-boss-hide', bossHidden)
+  }
+
   const teardown = (remember = true) => {
+    cancelWait()
     if (observer) {
       observer.disconnect()
       observer = null
@@ -65,7 +80,8 @@ export function installStealth({ t }) {
 
   const watch = (area) => {
     observer?.disconnect()
-    observer = new MutationObserver(() => {
+    observer = new MutationObserver((mutations) => {
+      if (active && mutations.every((m) => active.root.contains(m.target))) return
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
@@ -106,8 +122,10 @@ export function installStealth({ t }) {
   }
 
   const waitForOpen = (area, kind) => {
+    cancelWait()
     openTries = 0
     const tick = () => {
+      openFrame = 0
       if (disposed) return
       if (!area.isConnected) return
       if (area.querySelector(`${ROW}[aria-expanded="true"]`)) {
@@ -115,13 +133,13 @@ export function installStealth({ t }) {
         return
       }
       openTries += 1
-      if (openTries < OPEN_TRIES) requestAnimationFrame(tick)
+      if (openTries < OPEN_TRIES) openFrame = requestAnimationFrame(tick)
     }
-    requestAnimationFrame(tick)
+    openFrame = requestAnimationFrame(tick)
   }
 
   const onClick = (event) => {
-    if (!event.isTrusted || disposed) return
+    if (!event.isTrusted || disposed || bossHidden) return
     const settings = store.state.settings
     if (!settings.enabled) return
     const target = event.target instanceof Element ? event.target : null
@@ -147,10 +165,18 @@ export function installStealth({ t }) {
     if (disposed) return
     const settings = store.state.settings
     // 用物理键位：中文输入法或非拉丁布局下 event.key 不是 h
-    if (settings.bossKey && event.altKey && !event.isComposing && event.code === 'KeyH') {
+    // 限定仅 Option/Alt，避免误劫持 macOS 的 Cmd+Option+H（隐藏其他应用）
+    if (
+      settings.bossKey &&
+      event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.isComposing &&
+      event.code === 'KeyH'
+    ) {
       event.preventDefault()
-      bossHidden = !bossHidden
-      document.documentElement.classList.toggle('nr-boss-hide', bossHidden)
+      setBossHidden(!bossHidden)
       return
     }
     if (bossHidden || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
@@ -176,10 +202,13 @@ export function installStealth({ t }) {
   }
 
   const onBlur = () => {
-    if (store.state.settings.hideOnBlur && active) active.setHidden(true)
+    if (!store.state.settings.hideOnBlur) return
+    if (active) active.setHidden(true)
+    if (board.get()) board.toggle(false)
   }
 
   const unsubscribe = store.subscribe(() => {
+    if (!store.state.settings.bossKey && bossHidden) setBossHidden(false)
     if (!active) return
     active.syncSettings()
     if (!store.state.settings.enabled) active.setHidden(true)
@@ -196,8 +225,9 @@ export function installStealth({ t }) {
     document.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('blur', onBlur)
     if (frame) cancelAnimationFrame(frame)
+    cancelWait()
     teardown(false)
-    document.documentElement.classList.remove('nr-boss-hide')
+    setBossHidden(false)
     releaseStyle()
   }
 }

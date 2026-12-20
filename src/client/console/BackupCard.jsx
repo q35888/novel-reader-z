@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../core/api.js'
 import { previewRestore } from '../core/backup.js'
 import { store } from '../core/store.js'
@@ -10,7 +10,15 @@ export function BackupCard({ t, busy, perform, state }) {
   const [candidate, setCandidate] = useState(null)
   const [receipt, setReceipt] = useState(null)
   // 选文件后若进度或书架变化，按最新快照重新估算，避免确认时用旧数字。
-  const plan = candidate && previewRestore(candidate.data, state)
+  const preview = useMemo(() => {
+    if (!candidate) return { plan: null, error: '' }
+    try {
+      return { plan: previewRestore(candidate.data, state), error: '' }
+    } catch (cause) {
+      return { plan: null, error: cause?.message || t('backup.invalid') }
+    }
+  }, [candidate, state, t])
+  const plan = preview.plan
   const changes = plan && (plan.added > 0 || plan.merged > 0)
   useEffect(() => {
     if (candidate) review.current?.focus()
@@ -60,7 +68,11 @@ export function BackupCard({ t, busy, perform, state }) {
           if (file) inspectFile(file)
         }} />
       </Row>
-      {candidate && <div ref={review} tabIndex={-1} role="group" className="nr-restore" aria-label={t('backup.preview')}>
+      {candidate && preview.error && <div className="nr-alert" role="alert">
+        <span>{preview.error}</span>
+        <Btn disabled={busy} onClick={() => setCandidate(null)}>{t('common.close')}</Btn>
+      </div>}
+      {candidate && plan && <div ref={review} tabIndex={-1} role="group" className="nr-restore" aria-label={t('backup.preview')}>
         <strong>{t('backup.preview')} · {candidate.name}</strong>
         <div>{t('backup.counts', plan)}</div>
         {plan.kept > 0 && <div>{t('backup.kept', plan)}</div>}

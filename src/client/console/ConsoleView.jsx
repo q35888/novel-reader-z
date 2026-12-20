@@ -162,7 +162,7 @@ export function ConsoleView({ t }) {
       </div>
       {state.ready &&
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
-          {tab === 'library' && <LibraryTab key={importer.version} {...{ t, state, names, busy, perform, importer }} onPick={pick} />}
+          {tab === 'library' && <LibraryTab {...{ t, state, names, busy, perform, importer }} onPick={pick} />}
           {tab === 'chapters' && <ChapterTab key={outline.key} {...{ t, outline, at, busy, locate }}
             hasBook={Boolean(current)} onShelf={() => setTab('library')} onJump={jump} />}
           {tab === 'style' && <StyleTab t={t} />}

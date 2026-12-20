@@ -7,6 +7,7 @@ import path from 'node:path'
 import { DEFAULT_SETTINGS, DENSITY_ORDER, normalizeSettings } from '../src/shared/defaults.js'
 
 const STATE_VERSION = 2
+const MAX_CORRUPT_BACKUPS = 3
 
 export function emptyState() {
   return {
@@ -18,12 +19,43 @@ export function emptyState() {
   }
 }
 
-export function readState(file) {
+function backupCorruptState(file) {
   try {
-    const raw = fs.readFileSync(file, 'utf8')
+    const dir = path.dirname(file)
+    const base = path.basename(file)
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const target = `${file}.corrupt-${stamp}`
+    fs.copyFileSync(file, target)
+    // 仅保留最近的少量损坏备份，避免异常循环写入撑爆目录
+    const prefix = `${base}.corrupt-`
+    const backups = fs.readdirSync(dir).filter((name) => name.startsWith(prefix)).sort()
+    while (backups.length > MAX_CORRUPT_BACKUPS) {
+      const oldest = backups.shift()
+      try { fs.unlinkSync(path.join(dir, oldest)) } catch {}
+    }
+    return target
+  } catch {
+    return ''
+  }
+}
+
+export function readState(file) {
+  let raw = ''
+  try {
+    raw = fs.readFileSync(file, 'utf8')
+  } catch (cause) {
+    if (cause?.code === 'ENOENT') return emptyState()
+    console.warn(`[novel-reader] 读取状态文件失败，已回退默认状态：${cause?.message || cause}`)
+    return emptyState()
+  }
+  try {
     const parsed = JSON.parse(raw)
     return normalizeState(parsed)
-  } catch {
+  } catch (cause) {
+    const backup = backupCorruptState(file)
+    console.warn(
+      `[novel-reader] state.json 已损坏${backup ? `，原文件已备份至 ${backup}` : ''}：${cause?.message || cause}`,
+    )
     return emptyState()
   }
 }
@@ -79,8 +111,13 @@ export function normalizeState(input) {
 export function writeState(file, state) {
   fs.mkdirSync(path.dirname(file), { recursive: true })
   const tmp = `${file}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2))
-  fs.renameSync(tmp, file)
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(state, null, 2))
+    fs.renameSync(tmp, file)
+  } catch (cause) {
+    try { fs.unlinkSync(tmp) } catch {}
+    throw cause
+  }
 }
 
 /** 只更新设置，其余字段原样保留。 */

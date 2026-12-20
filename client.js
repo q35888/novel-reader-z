@@ -49,6 +49,7 @@ var import_react10 = __toESM(require("react"), 1);
 // src/client/core/chapters.js
 var CN_DIGITS = { 零: 0, "〇": 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 var CN_UNITS = { 十: 10, 百: 100, 千: 1e3, 万: 1e4 };
+var VOLUME_PREFIX = /^第\s*(?:[0-9]+|[零〇一二两三四五六七八九十百千万]+)\s*卷\s*/;
 var CHAPTER_PREFIX = /^\s*第\s*([0-9]+|[零〇一二两三四五六七八九十百千万]+)\s*(?:章|节|回|卷|篇|集|幕|部(?!分))/;
 function chineseToInt(text) {
   if (!/[十百千万]/.test(text)) return Number([...text].map((ch) => CN_DIGITS[ch]).join(""));
@@ -81,7 +82,8 @@ function normalize(value) {
 }
 function chapterNumber(title) {
   const text = normalize(title);
-  const match = text.match(CHAPTER_PREFIX) || text.match(/^chapter\s+(\d+)\b/);
+  const withoutVolume = text.replace(VOLUME_PREFIX, "");
+  const match = withoutVolume !== text && (withoutVolume.match(CHAPTER_PREFIX) || withoutVolume.match(/^chapter\s+(\d+)\b/)) || text.match(CHAPTER_PREFIX) || text.match(/^chapter\s+(\d+)\b/);
   if (!match) return null;
   const value = tokenToInt(match[1]);
   return Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -362,13 +364,11 @@ var zh_default = {
   "library.deleted": "已删除",
   "library.import.fail": "导入失败",
   "library.empty": "书架是空的",
-  "library.current": "在读",
   "library.toc": "目录",
   "library.toc.fail": "目录读取失败",
   "library.loading": "载入中",
   "library.delete": "删除",
   "library.delete.confirm": "确认删除",
-  "library.delete.fail": "删除失败",
   "library.dir": "书库目录",
   "library.refresh": "刷新",
   "style.fontFamily.serif": "宋体",
@@ -421,7 +421,6 @@ var zh_default = {
   "style.export": "导出进度",
   "style.export.done": "已开始导出",
   "style.restore": "恢复备份",
-  "style.restore.done": "已合并 {count} 条进度",
   "backup.invalid": "无法识别备份，请选择阅读器导出的 JSON 文件。",
   "backup.tooLarge": "备份超过 18 MB，请使用不含正文的进度备份。",
   "backup.preview": "预计恢复",
@@ -529,13 +528,11 @@ var en_default = {
   "library.deleted": "Deleted",
   "library.import.fail": "Import failed",
   "library.empty": "Library is empty",
-  "library.current": "Reading",
   "library.toc": "Chapters",
   "library.toc.fail": "Could not read chapters",
   "library.loading": "Loading",
   "library.delete": "Delete",
   "library.delete.confirm": "Confirm",
-  "library.delete.fail": "Delete failed",
   "library.dir": "Library folder",
   "library.refresh": "Refresh",
   "style.fontFamily.serif": "Song",
@@ -588,7 +585,6 @@ var en_default = {
   "style.export": "Export progress",
   "style.export.done": "Export started",
   "style.restore": "Restore backup",
-  "style.restore.done": "Merged {count} progress entries",
   "backup.invalid": "Choose a JSON backup exported by the reader.",
   "backup.tooLarge": "Backup exceeds 18 MB. Use a progress-only backup.",
   "backup.preview": "Restore preview",
@@ -654,10 +650,11 @@ var t = (key, params) => translate(key, params);
 
 // src/client/core/api.js
 var BASE = "/api/novel-reader";
-async function request(path, { method = "GET", body } = {}) {
+async function request(path, { method = "GET", body, keepalive } = {}) {
   const response = await fetch(BASE + path, {
     method,
     credentials: "same-origin",
+    ...keepalive ? { keepalive: true } : {},
     headers: body === void 0 ? void 0 : { "content-type": "application/json" },
     body: body === void 0 ? void 0 : JSON.stringify(body)
   });
@@ -688,7 +685,7 @@ var api = {
   select: (bookId2) => request("/select", { method: "POST", body: { bookId: bookId2 } }),
   importBook: (body) => request("/import", { method: "POST", body }),
   remove: (id) => request("/delete", { method: "POST", body: { id } }),
-  settings: (patch) => request("/settings", { method: "POST", body: { patch } }),
+  settings: (patch, options) => request("/settings", { method: "POST", body: { patch }, ...options }),
   backup: (withText) => request(`/backup${withText ? "?text=1" : ""}`),
   restore: (backup) => request("/restore", { method: "POST", body: { backup } })
 };
@@ -744,8 +741,10 @@ var Store = class {
     const wasReading = this.state.reading || this.state.passage || this.state.readError;
     this.revision++;
     this.pending = null;
-    this.patch({ ...change, passage: null, reading: false, readError: "" });
-    if (wasReading && this.state.currentBookId) this.read();
+    const nextBookId = Object.prototype.hasOwnProperty.call(change, "currentBookId") ? change.currentBookId : this.state.currentBookId;
+    const shouldRead = Boolean(wasReading && nextBookId);
+    this.patch({ ...change, passage: null, reading: shouldRead, readError: "" });
+    if (shouldRead) this.read(true);
   }
   load() {
     if (this.loading) return this.loading;
@@ -784,14 +783,14 @@ var Store = class {
     this.timer = setTimeout(() => this.flushSettings(), 300);
     return settings;
   }
-  flushSettings() {
+  flushSettings(keepalive = false) {
     clearTimeout(this.timer);
     if (!this.dirty) return this.writes;
     const settings = this.state.settings;
     if (this.state.saveError) this.patch({ saveStatus: "saving", saveError: "" });
     return this.enqueue(async () => {
       try {
-        await api.settings(settings);
+        await api.settings(settings, keepalive ? { keepalive: true } : void 0);
         if (this.state.settings === settings) {
           this.dirty = false;
           this.patch({ saveStatus: "saved", saveError: "" });
@@ -839,11 +838,11 @@ var Store = class {
     await this.load();
     return result;
   }
-  read() {
+  read(force = false) {
     const { currentBookId: bookId2, settings: { density }, passage } = this.state;
     if (!bookId2) return Promise.resolve(null);
     if (this.pending) return this.pending;
-    if (this.state.reading) return this.writes.then(() => this.state.passage);
+    if (!force && this.state.reading) return this.writes.then(() => this.state.passage);
     if (passage && !this.state.readError) return Promise.resolve(passage);
     const revision = ++this.revision;
     this.pending = api.passage({ bookId: bookId2, density }).then((result) => {
@@ -856,7 +855,7 @@ var Store = class {
     }).finally(() => {
       if (revision === this.revision) this.pending = null;
     });
-    this.patch({ reading: true, readError: "" });
+    if (!this.state.reading || this.state.readError) this.patch({ reading: true, readError: "" });
     return this.pending;
   }
   outline(refresh = false) {
@@ -935,10 +934,10 @@ var tokens_default = "/* 只吃宿主主题变量，亮/暗色跟着 DSH 走 */\
 var console_default = "/* 设置页：细线卡片 + 弹性控件，对齐 DSH 自带的插件设置语言 */\n\n.nr-console {\n  container: reader / inline-size;\n  box-sizing: border-box;\n  width: 100%;\n  min-width: 0;\n  max-width: 664px;\n  margin: 0 auto;\n  padding: 2px 2px 12px;\n}\n.nr-console svg { flex: none; }\n.nr-console select, .nr-console input { font: inherit; color: inherit; min-width: 0; }\n.nr-console select { cursor: pointer; }\n.nr-console option { background: var(--nr-bg); color: var(--nr-ink); }\n.nr-console button:disabled, .nr-console select:disabled { cursor: default; }\n\n/* 当前在读 */\n.nr-now {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: 6px;\n  padding: 11px 15px 13px;\n  margin-bottom: 7px;\n  border: 1px solid color-mix(in srgb, var(--nr-accent) 12%, var(--nr-line));\n  border-radius: var(--nr-r);\n  background: color-mix(in srgb, var(--nr-accent) 4%, var(--nr-bg));\n}\n.nr-now-top, .nr-now-bottom, .nr-pick, .nr-nav, .nr-now-chapter {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n.nr-now-top, .nr-now-bottom { justify-content: space-between; }\n.nr-pick {\n  position: relative;\n  color: var(--nr-accent);\n  cursor: pointer;\n  border-radius: 6px;\n  padding-right: 6px;\n}\n.nr-pick > b {\n  min-width: 0;\n  color: var(--nr-ink);\n  font-size: 16px;\n  line-height: 1.45;\n  font-weight: 650;\n  padding: 3px 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n/* 换书文字与标题使用同一个原生选择框的点击区域。 */\n.nr-console .nr-pick select {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  opacity: 0;\n}\n.nr-pick:focus-within { outline: 2px solid var(--nr-accent); outline-offset: 2px; }\n.nr-pick > span {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  font-size: 12px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.nr-pick:hover { background: color-mix(in srgb, var(--nr-accent) 7%, transparent); }\n.nr-now-chapter {\n  background: none;\n  border: 0;\n  padding: 4px 0;\n  font-size: 13px;\n  cursor: pointer;\n  color: var(--nr-ink-2);\n}\n.nr-now-chapter:hover { color: var(--nr-accent); }\n.nr-now-chapter span, .nr-toc-title, .nr-status, .nr-book-title, .nr-book-meta {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.nr-now-meta {\n  font-size: 16px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n.nr-nav { flex: none; gap: 6px; }\n.nr-nav .nr-btn { padding: 4px 8px; gap: 3px; }\n\n/* 进度条：类名避开阅读块的抬头条 .nr-bar */\n.nr-meter {\n  height: 4px;\n  margin-top: 3px;\n  border-radius: 3px;\n  /* 轨道要和卡片背景拉开一点，0% 时也看得出这条线 */\n  background: color-mix(in srgb, var(--nr-ink) 10%, transparent);\n  overflow: hidden;\n}\n.nr-meter > i {\n  display: block;\n  height: 100%;\n  border-radius: 3px;\n  background: var(--nr-accent);\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 长设置页在底部操作时，状态和重试按钮也留在视口里。 */\n.nr-feedback {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--nr-bg);\n  margin-bottom: 13px;\n}\n.nr-feedback:empty { display: none; }\n.nr-console [role='tabpanel'] :focus-visible { scroll-margin-block-start: 58px; }\n.nr-feedback:has(.nr-alert) + [role='tabpanel'] :focus-visible { scroll-margin-block-start: 125px; }\n\n/* 指示条由选中项自身定位，侧栏缩放和语言切换时无需重新测量。 */\n.nr-tab-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  border-bottom: 1px solid var(--nr-line);\n}\n.nr-status { color: var(--nr-ink-2); font-size: 12px; }\n.nr-tabs { display: flex; align-items: stretch; gap: 3px; }\n.nr-tab {\n  position: relative;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 10px 13px;\n  min-height: 42px;\n  font-size: 14px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  border-radius: 9px 9px 0 0;\n  transition: color 0.18s var(--nr-ease), background 0.18s var(--nr-ease);\n}\n.nr-tab:hover {\n  color: var(--nr-ink);\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-tab[aria-selected='true'] {\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-tab[aria-selected='true']::after {\n  content: '';\n  position: absolute;\n  bottom: -1px;\n  inset-inline: 10px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--nr-accent);\n}\n\n/* 页签切换 */\n.nr-pane {\n  animation: nr-pane-in 0.18s var(--nr-ease);\n}\n@keyframes nr-pane-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n/* 卡片与设置行 */\n.nr-card {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-card + .nr-card {\n  margin-top: 12px;\n}\n.nr-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 12px 15px;\n}\n.nr-row + .nr-row {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-row-main {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.nr-row-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  letter-spacing: -0.005em;\n}\n.nr-row-desc {\n  margin-top: 2px;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--nr-ink-2);\n}\n.nr-row-side {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  max-width: 100%;\n}\n.nr-section-label {\n  padding: 11px 15px 0;\n  margin: 0;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--nr-ink-2);\n}\n.nr-fonts { justify-content: space-between; flex-wrap: wrap; }\n.nr-row:has(.nr-range) > .nr-row-side { width: min(55%, 235px); }\n.nr-row:has(.nr-range) input { margin: 0; cursor: pointer; }\n\n/* 弹性开关 */\n.nr-switch {\n  position: relative;\n  width: 38px;\n  height: 22px;\n  flex: none;\n  padding: 0;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 999px;\n  background: var(--nr-bg-2);\n  cursor: pointer;\n  transition: background 0.24s var(--nr-ease), border-color 0.24s var(--nr-ease);\n}\n.nr-switch::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 999px;\n  background: var(--nr-ink-2);\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.26);\n  transition: transform 0.26s var(--nr-spring);\n}\n.nr-switch[data-on='true'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n}\n.nr-switch[data-on='true']::after {\n  background: var(--nr-bg);\n  transform: translateX(16px);\n}\n\n/* 分段控件 */\n.nr-seg {\n  display: inline-flex;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--nr-line);\n  border-radius: 10px;\n  background: var(--nr-bg-2);\n}\n.nr-seg button {\n  appearance: none;\n  border: 0;\n  background: none;\n  min-height: 28px;\n  padding: 4px 10px;\n  border-radius: 8px;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease);\n}\n.nr-seg button:hover {\n  color: var(--nr-ink);\n}\n.nr-seg button[data-on='true'] {\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);\n}\n\n/* 按钮 */\n.nr-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-height: 32px;\n  gap: 5px;\n  appearance: none;\n  padding: 5px 11px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 9px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.16s var(--nr-ease), border-color 0.16s var(--nr-ease),\n    transform 0.12s var(--nr-ease), color 0.16s var(--nr-ease);\n}\n.nr-btn:where(:hover:not(:disabled)) {\n  background: var(--nr-bg-2);\n}\n.nr-btn:active:not(:disabled) {\n  transform: scale(0.97);\n}\n.nr-btn[data-tone='primary'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n  color: var(--nr-bg);\n}\n.nr-btn[data-tone='primary']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 90%, var(--nr-bg));\n}\n.nr-btn[data-tone='ghost'] {\n  border-color: transparent;\n  background: transparent;\n  color: var(--nr-ink-2);\n}\n.nr-btn[data-tone='ghost']:hover:not(:disabled) {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-btn[data-tone='danger'] {\n  color: var(--nr-err);\n  border-color: color-mix(in srgb, var(--nr-err) 34%, transparent);\n}\n.nr-btn[data-tone='danger']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-btn[disabled] {\n  color: var(--nr-ink-2);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line);\n  opacity: 0.75;\n  cursor: default;\n}\n.nr-btn[data-tone='ghost'][disabled] { background: none; border-color: transparent; opacity: 0.45; }\n\n/* 区域多选 */\n.nr-grid {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.nr-grid[data-align='end'] {\n  justify-content: flex-end;\n}\n.nr-chip-btn {\n  appearance: none;\n  padding: 4px 10px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  cursor: pointer;\n  transition: all 0.16s var(--nr-ease);\n}\n.nr-chip-btn:hover {\n  border-color: var(--nr-line-2);\n  color: var(--nr-ink);\n}\n.nr-chip-btn[data-on='true'] {\n  border-color: color-mix(in srgb, var(--nr-accent) 45%, transparent);\n  background: color-mix(in srgb, var(--nr-accent) 9%, transparent);\n  color: var(--nr-accent);\n  font-weight: 600;\n}\n\n/* 书架与目录共用的搜索框 */\n.nr-shelf-tools, .nr-shelf-actions, .nr-chapter-tools, .nr-search, .nr-library-dir,\n.nr-book-row, .nr-book-main, .nr-book-head, .nr-book-actions, .nr-catalog-head, .nr-pages, .nr-confirm {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  gap: 8px;\n}\n.nr-shelf-tools, .nr-chapter-tools { margin-bottom: 11px; }\n.nr-search {\n  flex: 1;\n  height: 35px;\n  padding: 0 10px;\n  background: var(--nr-bg);\n  border: 1px solid var(--nr-line-2);\n  border-radius: 10px;\n  color: var(--nr-ink-2);\n}\n.nr-search:focus-within {\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 13%, transparent);\n}\n.nr-console .nr-search input {\n  color: var(--nr-ink);\n  font-size: 13px;\n  outline: 0;\n  padding: 0;\n  border: 0;\n  width: 100%;\n  background: transparent;\n}\n.nr-search input::placeholder { color: var(--nr-ink-2); }\n\n/* 书架：书目和常用动作在同一行，管理区按需展开。 */\n.nr-library { position: relative; min-height: 185px; }\n.nr-shelf-tools { flex-wrap: wrap; justify-content: space-between; gap: 9px 14px; }\n.nr-shelf-tools .nr-seg {\n  padding: 0;\n  border: 0;\n  gap: 1px;\n  background: transparent;\n}\n.nr-shelf-tools .nr-seg button { min-height: 32px; padding-inline: 9px; }\n.nr-shelf-tools .nr-seg button:hover { background: color-mix(in srgb, var(--nr-ink) 4%, transparent); }\n.nr-shelf-tools .nr-seg button[data-on='true'] {\n  background: color-mix(in srgb, var(--nr-ink) 9%, transparent);\n  box-shadow: none;\n}\n.nr-shelf-actions { justify-content: flex-end; gap: 4px; }\n.nr-shelf-actions:has(.nr-search) { flex: 1 1 322px; }\n.nr-shelf-actions .nr-search { height: 32px; gap: 6px; margin-right: 3px; }\n.nr-shelf-actions .nr-btn[data-tone='ghost'] { padding-inline: 7px; }\n.nr-shelf-actions .nr-btn[aria-expanded='true'] { color: var(--nr-ink); background: var(--nr-bg); }\n.nr-shelf-actions .nr-btn[data-tone='primary'] { gap: 3px; margin-left: 3px; padding-inline: 9px 11px; }\n.nr-shelf-management { margin-top: 12px; }\n.nr-library-dir {\n  flex-wrap: wrap;\n  padding: 5px 3px 13px;\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-library-dir bdi {\n  user-select: all;\n  flex: 1 1 225px;\n  overflow-wrap: anywhere;\n  font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;\n}\n.nr-restore {\n  display: grid;\n  gap: 5px;\n  border-top: 1px solid var(--nr-line);\n  background: var(--nr-bg-2);\n  padding: 11px 15px;\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n  scroll-margin-block: 60px 12px;\n}\n.nr-restore .nr-grid { margin-top: 5px; }\n.nr-restore:focus-visible { outline-offset: -3px; }\n\n/* 整个书架都能接文件，投放提示不占常规布局，也不截获拖放事件。 */\n.nr-first-book, .nr-drop-overlay {\n  display: grid;\n  place-content: center;\n  justify-items: center;\n  gap: 11px;\n  padding: 22px 12px;\n  border-radius: var(--nr-r);\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  text-align: center;\n}\n.nr-first-book { min-height: 165px; background: color-mix(in srgb, var(--nr-ink) 3%, transparent); }\n.nr-drop-overlay {\n  position: absolute;\n  inset: 0;\n  z-index: 1;\n  pointer-events: none;\n  border: 1px dashed var(--nr-accent);\n  background: color-mix(in srgb, var(--nr-bg) 96%, transparent);\n}\n.nr-drop-overlay strong { color: var(--nr-ink); font-size: 14px; }\n\n/* 书架 */\n.nr-books, .nr-toc {\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: thin;\n  max-height: clamp(190px, 32vh, 340px);\n}\n.nr-book {\n  padding: 14px 15px;\n  transition: background 0.16s var(--nr-ease);\n}\n.nr-book + .nr-book {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-book:hover {\n  background: color-mix(in srgb, var(--nr-ink) 2.5%, transparent);\n}\n.nr-book[data-current='true'] {\n  background: color-mix(in srgb, var(--nr-accent) 3%, transparent);\n}\n.nr-book-main {\n  flex: 1;\n  gap: 12px;\n  cursor: pointer;\n  text-align: left;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 0;\n  color: inherit;\n  font: inherit;\n}\n.nr-book-cover {\n  position: relative;\n  flex: none;\n  width: 35px;\n  height: 47px;\n  border-radius: 3px 6px 6px 3px;\n  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);\n  background: linear-gradient(125deg, color-mix(in srgb, currentColor 16%, var(--nr-bg)),\n    color-mix(in srgb, currentColor 6%, var(--nr-bg)));\n  color: var(--nr-ink-2);\n  display: flex;\n  justify-content: flex-end;\n  padding: 4px 3px;\n}\n.nr-book-cover::before {\n  content: '';\n  position: absolute;\n  inset: 0 auto 0 4px;\n  border-left: 1px solid currentColor;\n  opacity: 0.32;\n}\n.nr-book[data-current='true'] .nr-book-cover { color: var(--nr-accent); }\n.nr-book[data-current='true'] .nr-book-cover svg { fill: currentColor; }\n.nr-book-info { display: grid; gap: 5px; min-width: 0; grid-template-columns: minmax(0, 1fr); }\n.nr-book-title {\n  font-size: 13.5px;\n  font-weight: 600;\n}\n.nr-book-meta {\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-tag {\n  flex: none;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 11px;\n  font-weight: 550;\n  color: color-mix(in srgb, var(--nr-accent) 78%, var(--nr-ink));\n  background: color-mix(in srgb, var(--nr-accent) 10%, var(--nr-bg));\n}\n.nr-book-actions { flex: none; gap: 6px; }\n.nr-book-actions .nr-btn[data-tone='ghost'], .nr-pages .nr-btn { padding: 5px 7px; }\n.nr-book-actions .nr-btn[data-tone='ghost']:hover:not(:disabled) { color: var(--nr-err); }\n.nr-confirm {\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  padding: 10px 0 0;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-confirm span { flex: 1 1 175px; overflow-wrap: anywhere; }\n\n/* 目录单独滚动，范围和检索始终可见 */\n.nr-chapter-tools .nr-btn { min-height: 35px; }\n.nr-catalog {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-catalog-head {\n  min-height: 40px;\n  padding: 3px 8px 3px 15px;\n  justify-content: space-between;\n  border-bottom: 1px solid var(--nr-line);\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-pages { gap: 2px; }\n.nr-console .nr-pages select {\n  padding: 3px 6px;\n  height: 29px;\n  color: var(--nr-ink);\n  background: transparent;\n  border: 1px solid var(--nr-line);\n  border-radius: 7px;\n}\n.nr-toc { position: relative; max-height: clamp(190px, 35vh, 355px); }\n.nr-toc > button {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  min-height: 40px;\n  padding: 7px 14px 7px 8px;\n  border: 0;\n  background: none;\n  color: var(--nr-ink);\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n.nr-toc > button:focus-visible { outline-offset: -3px; }\n.nr-toc > button:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-toc > button[aria-current] {\n  background: color-mix(in srgb, var(--nr-accent) 8%, var(--nr-bg));\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-toc-title { flex: 1; }\n.nr-toc-idx svg { color: var(--nr-accent); fill: currentColor; }\n.nr-toc-idx {\n  display: grid;\n  place-items: center;\n  width: 17px;\n  flex: none;\n}\n.nr-toc-idx:empty::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--nr-line-2); }\n\n/* 排版预览 */\n.nr-preview {\n  margin-bottom: 11px;\n  padding: 15px 16px;\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg-2);\n}\n.nr-preview-text {\n  margin: 0;\n  white-space: pre-wrap;\n  color: var(--nr-ink);\n  letter-spacing: 0.01em;\n}\n\n/* 滑杆 */\n.nr-range {\n  width: 100%;\n  accent-color: var(--nr-accent);\n}\n.nr-range-val {\n  font-size: 12px;\n  color: var(--nr-ink-2);\n  font-variant-numeric: tabular-nums;\n  min-width: 38px;\n  text-align: right;\n}\n\n/* 空态与提示 */\n.nr-empty {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  gap: 10px;\n  padding: 22px 16px;\n  text-align: center;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n}\n.nr-alert {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  overflow-wrap: anywhere;\n  white-space: pre-line;\n  margin-top: 6px;\n  padding: 9px 12px;\n  border-radius: 10px;\n  font-size: 12.5px;\n  color: var(--nr-err);\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-alert span { min-width: 0; max-height: 14vh; overflow: auto; }\n.nr-note {\n  padding: 0 2px;\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--nr-ink-2);\n}\n.nr-note code {\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 11px;\n  padding: 1px 4px;\n  border-radius: 4px;\n  background: var(--nr-bg-2);\n}\n\n/* 开关行禁用态 */\n.nr-row[data-disabled='true'] {\n  opacity: 0.45;\n  pointer-events: none;\n}\n\n/* 堆叠行（标题在上，控件在下） */\n.nr-row[data-stack='true'] {\n  display: grid;\n  gap: 9px;\n  align-items: stretch;\n}\n.nr-row-side[data-grow='true'] {\n  flex: 1;\n  min-width: 0;\n}\n\n/* 单行输入 */\n.nr-input {\n  width: 168px;\n  padding: 4px 9px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 8px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 12px;\n  transition: border-color 0.16s var(--nr-ease), box-shadow 0.16s var(--nr-ease);\n}\n.nr-input:focus {\n  outline: none;\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 16%, transparent);\n}\n\n/* 浮窗宽度和窗口宽度不同，断点以阅读器自身为准。 */\n@container reader (max-width: 535px) {\n  .nr-shelf-tools > .nr-seg { flex: 1 0 100%; max-width: 100%; }\n  .nr-shelf-tools > .nr-seg button { flex: 1; padding-inline: 7px; }\n}\n@container reader (max-width: 465px) {\n  .nr-tab { padding-inline: 9px; font-size: 13px; }\n  .nr-now, .nr-book, .nr-row { padding: 10px 11px; }\n  .nr-now-bottom, .nr-row:has(.nr-seg, .nr-input), .nr-row:has(.nr-btn) { flex-wrap: wrap; }\n  .nr-row:has(.nr-seg, .nr-input, .nr-btn) .nr-row-main { flex-basis: 132px; }\n  .nr-grid, .nr-seg { flex-wrap: wrap; }\n  .nr-nav { margin-left: auto; }\n  .nr-now-chapter { max-width: 100%; }\n  .nr-book-row { flex-wrap: wrap; }\n  .nr-book-main { flex-basis: 185px; }\n  .nr-book-actions { margin-left: auto; }\n  .nr-chapter-tools { flex-wrap: wrap; }\n  .nr-chapter-tools .nr-search { flex-basis: 155px; }\n  .nr-chapter-tools .nr-btn { flex: auto; }\n  .nr-pages { max-width: 66%; }\n}\n@container reader (max-width: 360px) {\n  .nr-tabs { width: 100%; gap: 0; }\n  .nr-tab { flex: 1; padding-inline: 4px; }\n  .nr-tab-row { flex-wrap: wrap; gap: 0; }\n  .nr-status:not(:empty) { padding: 4px 0; }\n  .nr-shelf-actions { flex-wrap: wrap; }\n  .nr-shelf-tools .nr-search, .nr-chapter-tools .nr-search { flex-basis: 100%; }\n  .nr-book-cover { display: none; }\n  .nr-book-main { flex-basis: 100%; }\n  .nr-book-actions .nr-btn { min-height: 36px; }\n}\n@media (pointer: coarse) {\n  .nr-console :is(.nr-btn, .nr-chip-btn, .nr-seg button, .nr-toc > button, .nr-search, .nr-tab, select) { min-height: 44px; }\n  .nr-switch::before { content: ''; position: absolute; inset: -11px -3px; }\n}\n";
 
 // src/client/styles/stealth.css
-var stealth_default = "/* 翻页只替换可见栏，正文长短不参与外框和操作区的尺寸计算。 */\n\n.nr-block {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  container-type: inline-size;\n  margin: 8px 0 4px;\n  border: 1px solid var(--nr-line);\n  border-radius: 12px;\n  background: var(--nr-bg);\n  overflow: visible;\n  font-family: var(--nr-font, Georgia, 'Songti SC', 'Noto Serif CJK SC', serif);\n  animation: nr-block-in 0.26s var(--nr-ease);\n}\n\n@keyframes nr-block-in {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n.nr-block[data-hidden='true'] {\n  display: none;\n}\n\n/* 老板键：整页瞬隐，原生内容不动 */\nhtml.nr-boss-hide .nr-block,\nhtml.nr-boss-hide .nr-pill,\nhtml.nr-boss-hide .nr-panel {\n  display: none !important;\n}\n\n/* 三种模式复用同一组按钮，无头模式放在正文下方，隐藏时仍占位。 */\n.nr-bar {\n  position: relative;\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 38px;\n  padding: 0 6px 0 11px;\n  background: var(--nr-bg);\n  border-bottom: 1px solid var(--nr-line);\n  border-radius: 11px 11px 0 0;\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  user-select: none;\n}\n\n.nr-block[data-disguise='bare'] .nr-bar {\n  order: 1;\n  justify-content: flex-end;\n  border: 0;\n  background: transparent;\n  padding: 0 8px 4px;\n  opacity: 0;\n  transition: opacity 0.14s var(--nr-ease);\n}\n.nr-block[data-disguise='bare'] :is(.nr-mark, .nr-label, .nr-count, .nr-bar-progress) {\n  display: none;\n}\n.nr-block[data-disguise='bare']:is(:hover, :focus-visible, :has(:focus-visible)) .nr-bar,\n.nr-block[data-disguise='bare'] .nr-bar:has(.nr-toast[data-show='true']) {\n  opacity: 1;\n}\n\n.nr-mark {\n  flex: none;\n  width: 12px;\n  height: 12px;\n  color: var(--nr-ink-2);\n  opacity: 0.75;\n}\n.nr-mark svg {\n  display: block;\n  width: 12px;\n  height: 12px;\n}\n\n.nr-label {\n  min-width: 0;\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  color: var(--nr-ink);\n  font-size: 11.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n  white-space: nowrap;\n  overflow: hidden;\n}\n.nr-label .nr-chapter {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-weight: 400;\n  color: var(--nr-ink-2);\n}\n.nr-label .nr-sep {\n  color: var(--nr-ink-2);\n  opacity: 0.6;\n}\n\n.nr-block[data-disguise='log'] .nr-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-block[data-disguise='log'] .nr-label {\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  letter-spacing: 0;\n}\n.nr-block[data-disguise='log'] .nr-chapter {\n  font-family: inherit;\n}\n\n.nr-count {\n  margin-left: auto;\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 10.5px;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: 0.02em;\n}\n.nr-page {\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 11px;\n  white-space: nowrap;\n}\n.nr-page:empty { display: none; }\n.nr-block:not([data-disguise='bare']) .nr-page {\n  border-left: 1px solid var(--nr-line-2);\n  padding-left: 8px;\n}\n\n.nr-tools {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 1px;\n}\n.nr-block .nr-tools { gap: 3px; }\n.nr-block .nr-ic {\n  width: 34px;\n  height: 32px;\n  touch-action: manipulation;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease);\n}\n.nr-block .nr-ic svg { width: 16px; height: 16px; }\n.nr-block .nr-ic:last-child {\n  margin-left: 6px;\n  width: 28px;\n}\n.nr-block .nr-ic:active { transform: none; }\n.nr-block .nr-ic:enabled:active { background: var(--nr-line-2); }\n.nr-block .nr-ic:disabled {\n  background: transparent;\n  color: var(--nr-ink-2);\n  opacity: 0.5;\n}\n.nr-block[aria-busy='true'] .nr-ic:disabled { cursor: progress; }\n\n@media (hover: none), (pointer: coarse) {\n  .nr-block[data-disguise='bare'] .nr-bar { opacity: 1; }\n  .nr-block .nr-bar { height: 50px; }\n  .nr-block .nr-ic, .nr-block .nr-ic:last-child { width: 44px; height: 44px; }\n}\n\n.nr-ic {\n  appearance: none;\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease),\n    transform 0.12s var(--nr-ease);\n}\n.nr-ic:hover {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-ic:active {\n  transform: scale(0.92);\n}\n.nr-ic[disabled] {\n  opacity: 0.32;\n  cursor: default;\n}\n.nr-ic svg {\n  width: 13px;\n  height: 13px;\n  display: block;\n}\n\n/* 顶栏底部细进度 */\n.nr-bar-progress {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 1.5px;\n  background: transparent;\n  overflow: hidden;\n  border-radius: 2px;\n}\n.nr-bar-progress > i {\n  display: block;\n  height: 100%;\n  background: var(--nr-accent);\n  opacity: 0.55;\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 一栏是一整页。clip 不会截走会话的滚轮，也不允许焦点把邻页滚进来。 */\n.nr-body {\n  position: relative;\n  flex: none;\n  margin: 14px 16px 16px;\n  font-size: var(--nr-fs, 13.5px);\n  line-height: var(--nr-lh, 1.85);\n  height: clamp(2lh, calc(var(--nr-rows, 11) * 1lh + 1px), 50svh);\n  overflow: clip;\n  contain: inline-size;\n}\n.nr-block[data-disguise='bare'] .nr-body { margin-bottom: 4px; }\n.nr-block .nr-text {\n  height: 100%;\n  column-count: 1;\n  column-gap: 32px;\n  column-fill: auto;\n  orphans: 1;\n  widows: 1;\n  direction: ltr;\n  font: inherit;\n}\n.nr-text {\n  margin: 0;\n  white-space: pre-wrap;\n  word-break: break-word;\n  letter-spacing: 0.012em;\n  color: var(--nr-ink);\n}\n.nr-text[data-empty='true'] {\n  display: grid;\n  gap: 8px;\n  color: var(--nr-ink-2);\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  font-size: 12.5px;\n}\n\n/* 骨架 */\n.nr-skeleton {\n  display: grid;\n  gap: 7px;\n}\n.nr-skeleton span {\n  height: 9px;\n  border-radius: 5px;\n  background: linear-gradient(\n    90deg,\n    var(--nr-bg-2) 0%,\n    color-mix(in srgb, var(--nr-ink) 8%, transparent) 40%,\n    var(--nr-bg-2) 80%\n  );\n  background-size: 220% 100%;\n  animation: nr-shimmer 1.15s linear infinite;\n}\n.nr-skeleton span:nth-child(2) {\n  width: 92%;\n}\n.nr-skeleton span:nth-child(3) {\n  width: 74%;\n}\n@keyframes nr-shimmer {\n  from {\n    background-position: 120% 0;\n  }\n  to {\n    background-position: -120% 0;\n  }\n}\n\n/* 出错时只替换左边的提示，正文和翻页区都不动。 */\n.nr-toast {\n  display: none;\n  min-width: 0;\n  margin-right: auto;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-toast[data-show='true'] { display: block; }\n.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) { display: none; }\n\n@container (max-width: 300px) {\n  .nr-block .nr-bar { gap: 4px; padding-inline: 4px; }\n  .nr-block .nr-mark, .nr-block .nr-count { display: none; }\n  .nr-block .nr-label { margin-right: auto; }\n}\n";
+var stealth_default = "/* 翻页只替换可见栏，正文长短不参与外框和操作区的尺寸计算。 */\n\n.nr-block {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  container-type: inline-size;\n  margin: 8px 0 4px;\n  border: 1px solid var(--nr-line);\n  border-radius: 12px;\n  background: var(--nr-bg);\n  overflow: visible;\n  font-family: var(--nr-font, Georgia, 'Songti SC', 'Noto Serif CJK SC', serif);\n  animation: nr-block-in 0.26s var(--nr-ease);\n}\n\n@keyframes nr-block-in {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n.nr-block[data-hidden='true'] {\n  display: none;\n}\n\n/* 老板键：整页瞬隐，原生内容不动 */\nhtml.nr-boss-hide .nr-block,\nhtml.nr-boss-hide .nr-pill,\nhtml.nr-boss-hide .nr-panel,\nhtml.nr-boss-hide .nr-console {\n  display: none !important;\n}\n\n/* 三种模式复用同一组按钮，无头模式放在正文下方，隐藏时仍占位。 */\n.nr-bar {\n  position: relative;\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 38px;\n  padding: 0 6px 0 11px;\n  background: var(--nr-bg);\n  border-bottom: 1px solid var(--nr-line);\n  border-radius: 11px 11px 0 0;\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  user-select: none;\n}\n\n.nr-block[data-disguise='bare'] .nr-bar {\n  order: 1;\n  justify-content: flex-end;\n  border: 0;\n  background: transparent;\n  padding: 0 8px 4px;\n  opacity: 0;\n  transition: opacity 0.14s var(--nr-ease);\n}\n.nr-block[data-disguise='bare'] :is(.nr-mark, .nr-label, .nr-count, .nr-bar-progress) {\n  display: none;\n}\n.nr-block[data-disguise='bare']:is(:hover, :focus-visible, :has(:focus-visible)) .nr-bar,\n.nr-block[data-disguise='bare'] .nr-bar:has(.nr-toast[data-show='true']) {\n  opacity: 1;\n}\n\n.nr-mark {\n  flex: none;\n  width: 12px;\n  height: 12px;\n  color: var(--nr-ink-2);\n  opacity: 0.75;\n}\n.nr-mark svg {\n  display: block;\n  width: 12px;\n  height: 12px;\n}\n\n.nr-label {\n  min-width: 0;\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  color: var(--nr-ink);\n  font-size: 11.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n  white-space: nowrap;\n  overflow: hidden;\n}\n.nr-label .nr-chapter {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-weight: 400;\n  color: var(--nr-ink-2);\n}\n.nr-label .nr-sep {\n  color: var(--nr-ink-2);\n  opacity: 0.6;\n}\n\n.nr-block[data-disguise='log'] .nr-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-block[data-disguise='log'] .nr-label {\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  letter-spacing: 0;\n}\n.nr-block[data-disguise='log'] .nr-chapter {\n  font-family: inherit;\n}\n.nr-block[data-disguise='log'] .nr-bar-progress > i {\n  background: var(--nr-ink-2);\n  opacity: 0;\n  transition: width 0.45s var(--nr-ease), opacity 0.2s var(--nr-ease);\n}\n.nr-block[data-disguise='log']:hover .nr-bar-progress > i {\n  opacity: 0.28;\n}\n\n.nr-count {\n  margin-left: auto;\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 10.5px;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: 0.02em;\n}\n.nr-page {\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 11px;\n  white-space: nowrap;\n}\n.nr-page:empty { display: none; }\n.nr-block:not([data-disguise='bare']) .nr-page {\n  border-left: 1px solid var(--nr-line-2);\n  padding-left: 8px;\n}\n\n.nr-tools {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 1px;\n}\n.nr-block .nr-tools { gap: 3px; }\n.nr-block .nr-ic {\n  width: 34px;\n  height: 32px;\n  touch-action: manipulation;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease);\n}\n.nr-block .nr-ic svg { width: 16px; height: 16px; }\n.nr-block .nr-ic:last-child {\n  margin-left: 6px;\n  width: 28px;\n}\n.nr-block .nr-ic:active { transform: none; }\n.nr-block .nr-ic:enabled:active { background: var(--nr-line-2); }\n.nr-block .nr-ic:disabled {\n  background: transparent;\n  color: var(--nr-ink-2);\n  opacity: 0.5;\n}\n.nr-block[aria-busy='true'] .nr-ic:disabled { cursor: progress; }\n\n@media (hover: none), (pointer: coarse) {\n  .nr-block[data-disguise='bare'] .nr-bar { opacity: 1; }\n  .nr-block .nr-bar { height: 50px; }\n  .nr-block .nr-ic, .nr-block .nr-ic:last-child { width: 44px; height: 44px; }\n}\n\n.nr-ic {\n  appearance: none;\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease),\n    transform 0.12s var(--nr-ease);\n}\n.nr-ic:hover {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-ic:active {\n  transform: scale(0.92);\n}\n.nr-ic[disabled] {\n  opacity: 0.32;\n  cursor: default;\n}\n.nr-ic svg {\n  width: 13px;\n  height: 13px;\n  display: block;\n}\n\n/* 顶栏底部细进度 */\n.nr-bar-progress {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 1.5px;\n  background: transparent;\n  overflow: hidden;\n  border-radius: 2px;\n}\n.nr-bar-progress > i {\n  display: block;\n  height: 100%;\n  background: var(--nr-accent);\n  opacity: 0.55;\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 一栏是一整页。clip 不会截走会话的滚轮，也不允许焦点把邻页滚进来。 */\n.nr-body {\n  position: relative;\n  flex: none;\n  margin: 14px 16px 16px;\n  font-size: var(--nr-fs, 13.5px);\n  line-height: var(--nr-lh, 1.85);\n  height: clamp(2lh, calc(var(--nr-rows, 11) * 1lh + 1px), 50svh);\n  overflow: clip;\n  contain: inline-size;\n}\n.nr-block[data-disguise='bare'] .nr-body { margin-bottom: 4px; }\n.nr-block .nr-text {\n  height: 100%;\n  column-count: 1;\n  column-gap: 32px;\n  column-fill: auto;\n  orphans: 1;\n  widows: 1;\n  direction: ltr;\n  font: inherit;\n}\n.nr-text {\n  margin: 0;\n  white-space: pre-wrap;\n  word-break: break-word;\n  letter-spacing: 0.012em;\n  color: var(--nr-ink);\n}\n.nr-text[data-empty='true'] {\n  display: grid;\n  gap: 8px;\n  color: var(--nr-ink-2);\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  font-size: 12.5px;\n}\n\n/* 骨架 */\n.nr-skeleton {\n  display: grid;\n  gap: 7px;\n}\n.nr-skeleton span {\n  height: 9px;\n  border-radius: 5px;\n  background: linear-gradient(\n    90deg,\n    var(--nr-bg-2) 0%,\n    color-mix(in srgb, var(--nr-ink) 8%, transparent) 40%,\n    var(--nr-bg-2) 80%\n  );\n  background-size: 220% 100%;\n  animation: nr-shimmer 1.15s linear infinite;\n}\n.nr-skeleton span:nth-child(2) {\n  width: 92%;\n}\n.nr-skeleton span:nth-child(3) {\n  width: 74%;\n}\n@keyframes nr-shimmer {\n  from {\n    background-position: 120% 0;\n  }\n  to {\n    background-position: -120% 0;\n  }\n}\n\n/* 出错时只替换左边的提示，正文和翻页区都不动。 */\n.nr-toast {\n  display: none;\n  min-width: 0;\n  margin-right: auto;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-toast[data-show='true'] { display: block; }\n.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) { display: none; }\n\n@container (max-width: 300px) {\n  .nr-block .nr-bar { gap: 4px; padding-inline: 4px; }\n  .nr-block .nr-mark, .nr-block .nr-count { display: none; }\n  .nr-block .nr-label { margin-right: auto; }\n}\n";
 
 // src/client/styles/shell.css
-var shell_default = "/* 可选的输入框入口与浮层 */\n\n.nr-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease),\n    border-color 0.16s var(--nr-ease);\n}\n.nr-pill:hover {\n  color: var(--nr-ink);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line-2);\n}\n.nr-pill svg {\n  width: 12px;\n  height: 12px;\n  display: block;\n}\n.nr-pill[data-open='true'] {\n  color: var(--nr-ink);\n  border-color: color-mix(in srgb, var(--nr-ink) 20%, transparent);\n}\n\n.nr-panel {\n  position: fixed;\n  z-index: 2147483000;\n  /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */\n  pointer-events: auto;\n  width: min(440px, calc(100vw - 20px));\n  max-height: min(70vh, 620px);\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 16px;\n  background: var(--nr-bg-base);\n  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.22), 0 2px 8px rgba(17, 22, 31, 0.08);\n  overflow: hidden;\n  animation: nr-panel-in 0.22s var(--nr-ease);\n}\n@keyframes nr-panel-in {\n  from {\n    opacity: 0;\n    transform: translateY(6px) scale(0.99);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n.nr-panel-head {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 6px 0 13px;\n  border-bottom: 1px solid var(--nr-line);\n  cursor: move;\n  user-select: none;\n  touch-action: none;\n}\n.nr-panel-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n}\n.nr-panel-head .nr-tools {\n  margin-left: auto;\n}\n\n.nr-panel-body {\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  padding: 12px 14px 10px;\n}\n.nr-panel-body .nr-console {\n  padding-bottom: 4px;\n}\n";
+var shell_default = "/* 可选的输入框入口与浮层 */\n\n.nr-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease),\n    border-color 0.16s var(--nr-ease);\n}\n.nr-pill:hover {\n  color: var(--nr-ink);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line-2);\n}\n.nr-pill svg {\n  width: 12px;\n  height: 12px;\n  display: block;\n}\n.nr-pill[data-open='true'] {\n  color: var(--nr-ink);\n  border-color: color-mix(in srgb, var(--nr-ink) 20%, transparent);\n}\n\n.nr-panel {\n  position: fixed;\n  z-index: 1000;\n  /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */\n  pointer-events: auto;\n  width: min(440px, calc(100vw - 20px));\n  max-height: min(70vh, 620px);\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 16px;\n  background: var(--nr-bg-base);\n  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.22), 0 2px 8px rgba(17, 22, 31, 0.08);\n  overflow: hidden;\n  animation: nr-panel-in 0.22s var(--nr-ease);\n}\n@keyframes nr-panel-in {\n  from {\n    opacity: 0;\n    transform: translateY(6px) scale(0.99);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n.nr-panel-head {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 6px 0 13px;\n  border-bottom: 1px solid var(--nr-line);\n  cursor: move;\n  user-select: none;\n  touch-action: none;\n}\n.nr-panel-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n}\n.nr-panel-head .nr-tools {\n  margin-left: auto;\n}\n\n.nr-panel-body {\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  padding: 12px 14px 10px;\n}\n.nr-panel-body .nr-console {\n  padding-bottom: 4px;\n}\n.nr-panel-body .nr-feedback {\n  background: var(--nr-bg-base);\n}\n";
 
 // src/client/styles/reduced-motion.css
 var reduced_motion_default = "/* 尊重系统的减少动态效果设置 */\n@media (prefers-reduced-motion: reduce) {\n  .nr-console *,\n  .nr-panel *,\n  .nr-block *,\n  .nr-pill {\n    animation-duration: 0.001ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.001ms !important;\n  }\n  .nr-pane {\n    animation: none !important;\n  }\n  .nr-block {\n    animation: none !important;\n  }\n  .nr-skeleton span {\n    animation: none !important;\n  }\n}\n";
@@ -1006,7 +1005,7 @@ function previewRestore(backup, state) {
     }
     const id = local.get(name) ?? bookId(name);
     const incoming = backup.progress?.[id];
-    if (!incoming || !Number.isFinite(Number(incoming.index))) continue;
+    if (typeof incoming?.index !== "number" || !Number.isFinite(incoming.index) || incoming.index < 0) continue;
     const saved = state.progress[id];
     if (!saved || Number(incoming.updatedAt || 0) > Number(saved.updatedAt || 0)) result.merged++;
     else result.kept++;
@@ -1180,7 +1179,15 @@ function BackupCard({ t: t2, busy, perform, state }) {
   const review = (0, import_react5.useRef)(null);
   const [candidate, setCandidate] = (0, import_react5.useState)(null);
   const [receipt, setReceipt] = (0, import_react5.useState)(null);
-  const plan = candidate && previewRestore(candidate.data, state);
+  const preview = (0, import_react5.useMemo)(() => {
+    if (!candidate) return { plan: null, error: "" };
+    try {
+      return { plan: previewRestore(candidate.data, state), error: "" };
+    } catch (cause) {
+      return { plan: null, error: cause?.message || t2("backup.invalid") };
+    }
+  }, [candidate, state, t2]);
+  const plan = preview.plan;
   const changes = plan && (plan.added > 0 || plan.merged > 0);
   (0, import_react5.useEffect)(() => {
     if (candidate) review.current?.focus();
@@ -1219,7 +1226,7 @@ function BackupCard({ t: t2, busy, perform, state }) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (file) inspectFile(file);
-  } })), candidate && /* @__PURE__ */ import_react5.default.createElement("div", { ref: review, tabIndex: -1, role: "group", className: "nr-restore", "aria-label": t2("backup.preview") }, /* @__PURE__ */ import_react5.default.createElement("strong", null, t2("backup.preview"), " · ", candidate.name), /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.counts", plan)), plan.kept > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.kept", plan)), plan.skipped > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.missing")), /* @__PURE__ */ import_react5.default.createElement("div", null, changes ? t2("backup.rule") : t2("backup.unchanged")), /* @__PURE__ */ import_react5.default.createElement("div", { className: "nr-grid", "data-align": "end" }, /* @__PURE__ */ import_react5.default.createElement(Btn, { disabled: busy, onClick: () => setCandidate(null) }, changes ? t2("common.cancel") : t2("common.close")), changes && /* @__PURE__ */ import_react5.default.createElement(Btn, { disabled: busy, tone: "primary", onClick: restore }, t2("backup.confirm")))), receipt && /* @__PURE__ */ import_react5.default.createElement("div", { className: "nr-restore", role: "status" }, /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.finished"), " · ", t2("backup.counts", receipt)), receipt.skipped > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.missing"))));
+  } })), candidate && preview.error && /* @__PURE__ */ import_react5.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react5.default.createElement("span", null, preview.error), /* @__PURE__ */ import_react5.default.createElement(Btn, { disabled: busy, onClick: () => setCandidate(null) }, t2("common.close"))), candidate && plan && /* @__PURE__ */ import_react5.default.createElement("div", { ref: review, tabIndex: -1, role: "group", className: "nr-restore", "aria-label": t2("backup.preview") }, /* @__PURE__ */ import_react5.default.createElement("strong", null, t2("backup.preview"), " · ", candidate.name), /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.counts", plan)), plan.kept > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.kept", plan)), plan.skipped > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.missing")), /* @__PURE__ */ import_react5.default.createElement("div", null, changes ? t2("backup.rule") : t2("backup.unchanged")), /* @__PURE__ */ import_react5.default.createElement("div", { className: "nr-grid", "data-align": "end" }, /* @__PURE__ */ import_react5.default.createElement(Btn, { disabled: busy, onClick: () => setCandidate(null) }, changes ? t2("common.cancel") : t2("common.close")), changes && /* @__PURE__ */ import_react5.default.createElement(Btn, { disabled: busy, tone: "primary", onClick: restore }, t2("backup.confirm")))), receipt && /* @__PURE__ */ import_react5.default.createElement("div", { className: "nr-restore", role: "status" }, /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.finished"), " · ", t2("backup.counts", receipt)), receipt.skipped > 0 && /* @__PURE__ */ import_react5.default.createElement("div", null, t2("backup.missing"))));
 }
 
 // src/client/console/LibraryTab.jsx
@@ -1413,7 +1420,7 @@ function LibraryTab({ t: t2, state, names, onPick, busy, perform, importer }) {
         /* @__PURE__ */ import_react6.default.createElement(Icon, { name: "trash" })
       ))), managing && confirmId === book.id && /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-confirm", role: "group", "aria-label": t2("library.delete.confirm") }, /* @__PURE__ */ import_react6.default.createElement("span", null, t2("shelf.warning", { name: book.name })), /* @__PURE__ */ import_react6.default.createElement(Btn, { disabled: busy, onClick: () => setConfirmId("") }, t2("common.cancel")), /* @__PURE__ */ import_react6.default.createElement(Btn, { disabled: busy, tone: "danger", onClick: () => remove(book.id) }, t2("library.delete.confirm"))));
     }))),
-    state.invalid?.length > 0 && /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-note" }, t2("library.invalid", { count: state.invalid.length })),
+    state.invalid?.length > 0 && /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-note" }, /* @__PURE__ */ import_react6.default.createElement("div", null, t2("library.invalid", { count: state.invalid.length })), state.invalid.map((item) => /* @__PURE__ */ import_react6.default.createElement("div", { key: item.name }, item.name, item.error ? ` · ${item.error}` : ""))),
     managing && /* @__PURE__ */ import_react6.default.createElement("section", { id: managementId, className: "nr-shelf-management", "aria-label": t2("shelf.manage") }, state.dir && /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-library-dir" }, /* @__PURE__ */ import_react6.default.createElement(Icon, { name: "folder" }), /* @__PURE__ */ import_react6.default.createElement("span", null, t2("library.dir")), /* @__PURE__ */ import_react6.default.createElement("bdi", { dir: "ltr" }, state.dir)), /* @__PURE__ */ import_react6.default.createElement(BackupCard, { ...{ t: t2, busy, perform, state } }))
   );
 }
@@ -1774,7 +1781,7 @@ function ConsoleView({ t: t2 }) {
     { value: "chapters", label: t2("library.toc") },
     { value: "style", label: t2("tab.style") },
     { value: "stealth", label: t2("tab.stealth") }
-  ] }), /* @__PURE__ */ import_react10.default.createElement("span", { role: "status", className: "nr-status", title: status }, status)), state.error && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, state.error), /* @__PURE__ */ import_react10.default.createElement(Btn, { onClick: () => store.refresh(), disabled: busy }, t2("common.retry"))), state.saveError && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, t2("settings.saveFailed"), " · ", state.saveError), /* @__PURE__ */ import_react10.default.createElement(Btn, { onClick: () => store.flushSettings() }, t2("common.retry"))), error && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, error), /* @__PURE__ */ import_react10.default.createElement(Btn, { tone: "ghost", onClick: () => setError("") }, t2("common.close")))), state.ready && /* @__PURE__ */ import_react10.default.createElement("div", { id: `${id}-panel`, role: "tabpanel", "aria-labelledby": `${id}-${tab}` }, tab === "library" && /* @__PURE__ */ import_react10.default.createElement(LibraryTab, { key: importer.version, ...{ t: t2, state, names, busy, perform, importer }, onPick: pick }), tab === "chapters" && /* @__PURE__ */ import_react10.default.createElement(
+  ] }), /* @__PURE__ */ import_react10.default.createElement("span", { role: "status", className: "nr-status", title: status }, status)), state.error && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, state.error), /* @__PURE__ */ import_react10.default.createElement(Btn, { onClick: () => store.refresh(), disabled: busy }, t2("common.retry"))), state.saveError && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, t2("settings.saveFailed"), " · ", state.saveError), /* @__PURE__ */ import_react10.default.createElement(Btn, { onClick: () => store.flushSettings() }, t2("common.retry"))), error && /* @__PURE__ */ import_react10.default.createElement("div", { className: "nr-alert", role: "alert" }, /* @__PURE__ */ import_react10.default.createElement("span", null, error), /* @__PURE__ */ import_react10.default.createElement(Btn, { tone: "ghost", onClick: () => setError("") }, t2("common.close")))), state.ready && /* @__PURE__ */ import_react10.default.createElement("div", { id: `${id}-panel`, role: "tabpanel", "aria-labelledby": `${id}-${tab}` }, tab === "library" && /* @__PURE__ */ import_react10.default.createElement(LibraryTab, { ...{ t: t2, state, names, busy, perform, importer }, onPick: pick }), tab === "chapters" && /* @__PURE__ */ import_react10.default.createElement(
     ChapterTab,
     {
       key: outline.key,
@@ -1794,23 +1801,58 @@ function ConsoleSummary({ t: t2 }) {
   return /* @__PURE__ */ import_react10.default.createElement("span", { className: "nr-note nr-num" }, current.title, " · ", now.total > 0 ? `${now.percent}%` : `${Math.round(current.bytes / 1024)} KB`);
 }
 
+// src/client/shell/board.js
+var open = false;
+var listeners = /* @__PURE__ */ new Set();
+var board = {
+  get: () => open,
+  toggle(next) {
+    open = typeof next === "boolean" ? next : !open;
+    for (const listener of listeners) listener();
+  },
+  subscribe(listener) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+};
+
 // src/client/stealth/pages.js
+function isHighSurrogate(code) {
+  return code >= 55296 && code <= 56319;
+}
+function isLowSurrogate(code) {
+  return code >= 56320 && code <= 57343;
+}
+function charSpan(text, index) {
+  let start = Math.max(0, Math.min(text.length - 1, index));
+  if (start > 0 && isLowSurrogate(text.charCodeAt(start)) && isHighSurrogate(text.charCodeAt(start - 1))) {
+    start -= 1;
+  }
+  let end = start + 1;
+  if (end < text.length && isHighSurrogate(text.charCodeAt(start)) && isLowSurrogate(text.charCodeAt(end))) {
+    end += 1;
+  }
+  return [start, end];
+}
 function measurePages(paragraph) {
   const { left, width } = paragraph.getBoundingClientRect();
   if (!width) return null;
-  const gap = parseFloat(getComputedStyle(paragraph).columnGap);
+  const rawGap = parseFloat(getComputedStyle(paragraph).columnGap);
+  const gap = Number.isFinite(rawGap) ? rawGap : 0;
   const stride = width + gap;
   const node = paragraph.firstChild;
   const pages = [{ offset: 0, x: 0 }];
-  if (!node || paragraph.scrollWidth <= Math.ceil(width)) return pages;
+  if (!node || node.nodeType !== 3 || !node.data.length || stride <= 0) return pages;
+  if (paragraph.scrollWidth <= Math.ceil(width)) return pages;
   const range = document.createRange();
+  const text = node.data;
   const columnAt = (i) => {
-    range.setStart(node, i);
-    range.setEnd(node, i + 1);
+    const [start2, end] = charSpan(text, i);
+    range.setStart(node, start2);
+    range.setEnd(node, end);
     const rect = range.getBoundingClientRect();
     return Math.max(0, Math.floor((rect.left - left + gap / 2) / stride));
   };
-  const text = node.data;
   const last = columnAt(text.length - 1);
   let start = 0;
   for (let column = 1; column <= last; column++) {
@@ -1820,10 +1862,10 @@ function measurePages(paragraph) {
       if (columnAt(mid) < column) low = mid + 1;
       else high = mid;
     }
-    start = low;
+    start = charSpan(text, low)[0];
     const leading = text.slice(start).search(/\S/);
     if (leading < 0) break;
-    const first = start + leading;
+    const first = charSpan(text, start + leading)[0];
     column = Math.max(column, columnAt(first));
     pages.push({ offset: first, x: column * stride });
   }
@@ -1832,8 +1874,21 @@ function measurePages(paragraph) {
 
 // src/client/stealth/ReadingBlock.js
 var bookmark;
-function samePassage(a, b) {
-  return a && a.bookId === b.bookId && a.density === b.density && a.index === b.index && a.text === b.text;
+function passageSignature(passage) {
+  const text = passage.text || "";
+  return {
+    bookId: passage.bookId,
+    density: passage.density,
+    index: passage.index,
+    textLen: text.length,
+    head: text.slice(0, 16),
+    tail: text.slice(-16)
+  };
+}
+function samePassage(mark, passage) {
+  if (!mark || !passage) return false;
+  const text = passage.text || "";
+  return mark.bookId === passage.bookId && mark.density === passage.density && mark.index === passage.index && mark.textLen === text.length && mark.head === text.slice(0, 16) && mark.tail === text.slice(-16);
 }
 var ICONS2 = {
   book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
@@ -1936,7 +1991,14 @@ var ReadingBlock = class {
     this.area.append(this.root);
     this.renderSkeleton();
     this.syncButtons();
-    this.resize = new ResizeObserver(() => this.paginate());
+    this.resizeFrame = 0;
+    this.resize = new ResizeObserver(() => {
+      if (this.resizeFrame || this.destroyed) return;
+      this.resizeFrame = requestAnimationFrame(() => {
+        this.resizeFrame = 0;
+        this.paginate();
+      });
+    });
     this.resize.observe(this.body);
     this.onFonts = () => this.paginate();
     document.fonts.addEventListener("loadingdone", this.onFonts);
@@ -1997,7 +2059,7 @@ var ReadingBlock = class {
     const previous = this.passage;
     this.passage = passage;
     this.pages = [];
-    this.anchor = samePassage(bookmark?.passage, passage) ? bookmark.offset : 0;
+    this.anchor = samePassage(bookmark, passage) ? bookmark.offset : 0;
     if (this.backwards && previous?.bookId === passage.bookId && passage.index === previous.index - 1) {
       this.anchor = Infinity;
     }
@@ -2023,7 +2085,7 @@ var ReadingBlock = class {
     this.page = index;
     const page = this.pages[index];
     if (remember) this.anchor = page.offset;
-    bookmark = { passage: this.passage, offset: this.anchor };
+    bookmark = { ...passageSignature(this.passage), offset: this.anchor };
     this.textNode.style.transform = `translateX(${-page.x}px)`;
     this.syncButtons();
   }
@@ -2046,6 +2108,10 @@ var ReadingBlock = class {
   }
   showMessage(message) {
     this.titleNode.textContent = "";
+    this.sepNode.textContent = "";
+    this.chapterNode.textContent = "";
+    this.countNode.textContent = "";
+    this.progressFill.style.width = "0%";
     this.textNode.style.transform = "";
     this.body.replaceChildren();
     this.textNode.dataset.empty = "true";
@@ -2122,6 +2188,10 @@ var ReadingBlock = class {
     this.destroyed = true;
     this.unsubscribe?.();
     this.resize?.disconnect();
+    if (this.resizeFrame) {
+      cancelAnimationFrame(this.resizeFrame);
+      this.resizeFrame = 0;
+    }
     document.fonts.removeEventListener("loadingdone", this.onFonts);
     clearTimeout(this.toastTimer);
     this.root.remove();
@@ -2156,10 +2226,22 @@ function installStealth({ t: t2 }) {
   let lastArea = null;
   let observer = null;
   let frame = 0;
+  let openFrame = 0;
   let openTries = 0;
   let bossHidden = false;
   let disposed = false;
+  const cancelWait = () => {
+    if (openFrame) {
+      cancelAnimationFrame(openFrame);
+      openFrame = 0;
+    }
+  };
+  const setBossHidden = (next) => {
+    bossHidden = next;
+    document.documentElement.classList.toggle("nr-boss-hide", bossHidden);
+  };
   const teardown = (remember = true) => {
+    cancelWait();
     if (observer) {
       observer.disconnect();
       observer = null;
@@ -2175,7 +2257,8 @@ function installStealth({ t: t2 }) {
   };
   const watch = (area) => {
     observer?.disconnect();
-    observer = new MutationObserver(() => {
+    observer = new MutationObserver((mutations) => {
+      if (active && mutations.every((m) => active.root.contains(m.target))) return;
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -2213,8 +2296,10 @@ function installStealth({ t: t2 }) {
     watch(area);
   };
   const waitForOpen = (area, kind) => {
+    cancelWait();
     openTries = 0;
     const tick = () => {
+      openFrame = 0;
       if (disposed) return;
       if (!area.isConnected) return;
       if (area.querySelector(`${ROW}[aria-expanded="true"]`)) {
@@ -2222,12 +2307,12 @@ function installStealth({ t: t2 }) {
         return;
       }
       openTries += 1;
-      if (openTries < OPEN_TRIES) requestAnimationFrame(tick);
+      if (openTries < OPEN_TRIES) openFrame = requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    openFrame = requestAnimationFrame(tick);
   };
   const onClick = (event) => {
-    if (!event.isTrusted || disposed) return;
+    if (!event.isTrusted || disposed || bossHidden) return;
     const settings = store.state.settings;
     if (!settings.enabled) return;
     const target = event.target instanceof Element ? event.target : null;
@@ -2248,10 +2333,9 @@ function installStealth({ t: t2 }) {
   const onKeyDown = (event) => {
     if (disposed) return;
     const settings = store.state.settings;
-    if (settings.bossKey && event.altKey && !event.isComposing && event.code === "KeyH") {
+    if (settings.bossKey && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.isComposing && event.code === "KeyH") {
       event.preventDefault();
-      bossHidden = !bossHidden;
-      document.documentElement.classList.toggle("nr-boss-hide", bossHidden);
+      setBossHidden(!bossHidden);
       return;
     }
     if (bossHidden || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -2271,9 +2355,12 @@ function installStealth({ t: t2 }) {
     }
   };
   const onBlur = () => {
-    if (store.state.settings.hideOnBlur && active) active.setHidden(true);
+    if (!store.state.settings.hideOnBlur) return;
+    if (active) active.setHidden(true);
+    if (board.get()) board.toggle(false);
   };
   const unsubscribe = store.subscribe(() => {
+    if (!store.state.settings.bossKey && bossHidden) setBossHidden(false);
     if (!active) return;
     active.syncSettings();
     if (!store.state.settings.enabled) active.setHidden(true);
@@ -2288,31 +2375,15 @@ function installStealth({ t: t2 }) {
     document.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("blur", onBlur);
     if (frame) cancelAnimationFrame(frame);
+    cancelWait();
     teardown(false);
-    document.documentElement.classList.remove("nr-boss-hide");
+    setBossHidden(false);
     releaseStyle();
   };
 }
 
 // src/client/shell/QuickBoard.jsx
 var import_react11 = __toESM(require("react"), 1);
-
-// src/client/shell/board.js
-var open = false;
-var listeners = /* @__PURE__ */ new Set();
-var board = {
-  get: () => open,
-  toggle(next) {
-    open = typeof next === "boolean" ? next : !open;
-    for (const listener of listeners) listener();
-  },
-  subscribe(listener) {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }
-};
-
-// src/client/shell/QuickBoard.jsx
 var GEOM_KEY = "novel-reader.panel";
 function clampGeom(x, y, width) {
   const maxX = Math.max(8, window.innerWidth - width - 8);
@@ -2340,6 +2411,8 @@ function QuickBoard({ t: t2 }) {
   const [geom, setGeom] = (0, import_react11.useState)(() => readGeom() || defaultGeom());
   const panelRef = (0, import_react11.useRef)(null);
   const dragRef = (0, import_react11.useRef)(null);
+  const geomRef = (0, import_react11.useRef)(geom);
+  geomRef.current = geom;
   (0, import_react11.useEffect)(() => board.subscribe(() => setOpen(board.get())), []);
   (0, import_react11.useEffect)(() => {
     if (!open2) return;
@@ -2382,17 +2455,19 @@ function QuickBoard({ t: t2 }) {
   const moveDrag = (event) => {
     if (!dragRef.current) return;
     const width = panelRef.current?.offsetWidth || 420;
-    setGeom(clampGeom(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, width));
+    const next = clampGeom(event.clientX - dragRef.current.dx, event.clientY - dragRef.current.dy, width);
+    geomRef.current = next;
+    setGeom(next);
   };
   const endDrag = () => {
     if (!dragRef.current) return;
     dragRef.current = null;
     try {
-      localStorage.setItem(GEOM_KEY, JSON.stringify(geom));
+      localStorage.setItem(GEOM_KEY, JSON.stringify(geomRef.current));
     } catch {
     }
   };
-  return /* @__PURE__ */ import_react11.default.createElement("div", { className: "nr-panel", style: { left: geom.x, top: geom.y }, ref: panelRef }, /* @__PURE__ */ import_react11.default.createElement(
+  return /* @__PURE__ */ import_react11.default.createElement("div", { className: "nr-panel", role: "dialog", "aria-label": t2("panel.title"), style: { left: geom.x, top: geom.y }, ref: panelRef }, /* @__PURE__ */ import_react11.default.createElement(
     "header",
     {
       className: "nr-panel-head",
@@ -2402,13 +2477,12 @@ function QuickBoard({ t: t2 }) {
       onPointerCancel: endDrag
     },
     /* @__PURE__ */ import_react11.default.createElement("span", { className: "nr-panel-title" }, t2("panel.title")),
-    /* @__PURE__ */ import_react11.default.createElement("div", { className: "nr-tools" }, /* @__PURE__ */ import_react11.default.createElement("button", { type: "button", className: "nr-ic", "aria-label": t2("common.close"), onClick: () => board.toggle(false) }, /* @__PURE__ */ import_react11.default.createElement("svg", { viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round" }, /* @__PURE__ */ import_react11.default.createElement("path", { d: "M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" }))))
+    /* @__PURE__ */ import_react11.default.createElement("div", { className: "nr-tools" }, /* @__PURE__ */ import_react11.default.createElement("button", { type: "button", className: "nr-ic", "aria-label": t2("common.close"), onClick: () => board.toggle(false) }, /* @__PURE__ */ import_react11.default.createElement("svg", { "aria-hidden": "true", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.4", strokeLinecap: "round" }, /* @__PURE__ */ import_react11.default.createElement("path", { d: "M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6" }))))
   ), /* @__PURE__ */ import_react11.default.createElement("div", { className: "nr-panel-body" }, /* @__PURE__ */ import_react11.default.createElement(ConsoleView, { t: t2 })));
 }
 
 // src/client/shell/QuickPill.jsx
 var import_react12 = __toESM(require("react"), 1);
-var ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.8 3.4A1.4 1.4 0 0 1 4.2 2h2.6c.66 0 1.2.54 1.2 1.2V14H4.2a1.4 1.4 0 0 1-1.4-1.4z"/><path d="M8.2 3.2c0-.66.54-1.2 1.2-1.2h2.6c.77 0 1.4.63 1.4 1.4v9.2c0 .77-.63 1.4-1.4 1.4H8.2"/></svg>';
 function QuickPill({ t: t2 }) {
   useStyle();
   const state = useStore();
@@ -2424,9 +2498,9 @@ function QuickPill({ t: t2 }) {
       "aria-expanded": open2,
       "aria-label": t2("pill.label"),
       title: t2("pill.label"),
-      onClick: () => board.toggle(),
-      dangerouslySetInnerHTML: { __html: ICON }
-    }
+      onClick: () => board.toggle()
+    },
+    /* @__PURE__ */ import_react12.default.createElement("svg", { "aria-hidden": "true", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: "1.3", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ import_react12.default.createElement("path", { d: "M2.8 3.4A1.4 1.4 0 0 1 4.2 2h2.6c.66 0 1.2.54 1.2 1.2V14H4.2a1.4 1.4 0 0 1-1.4-1.4z" }), /* @__PURE__ */ import_react12.default.createElement("path", { d: "M8.2 3.2c0-.66.54-1.2 1.2-1.2h2.6c.77 0 1.4.63 1.4 1.4v9.2c0 .77-.63 1.4-1.4 1.4H8.2" }))
   );
 }
 
@@ -2463,6 +2537,22 @@ function apply(ctx) {
     return ctx.locale.subscribe(sync);
   });
   ctx.effect(() => installStealth({ t }));
+  ctx.effect(() => {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    const flushOnExit = () => {
+      if (store.dirty) store.flushSettings(true);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flushOnExit();
+    };
+    window.addEventListener("pagehide", flushOnExit);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flushOnExit);
+      document.removeEventListener("visibilitychange", onVisibility);
+      flushOnExit();
+    };
+  });
   ctx.slots.inject(
     "settings.section",
     () => ctx.slots.register(
