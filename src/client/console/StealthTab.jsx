@@ -2,13 +2,15 @@ import React from 'react'
 import { store } from '../core/store.js'
 import { useStore } from '../core/useStore.js'
 import { REGIONS } from '../../shared/defaults.js'
-import { Card, Row, Segmented, SettingInput, Switch } from './ui.jsx'
+import { Card, Icon, Kbd, Row, Segmented, SettingInput, Switch } from './ui.jsx'
 
 export function StealthTab({ t }) {
   const { settings } = useStore()
 
   const set = (patch) => store.updateSettings(patch)
   const setRegion = (region, on) => set({ regions: { ...settings.regions, [region]: on } })
+  const isLog = settings.disguise === 'log'
+  const isBare = settings.disguise === 'bare'
 
   return (
     <div className="nr-pane">
@@ -69,13 +71,45 @@ export function StealthTab({ t }) {
             ]}
           />
         </Row>
-        {settings.disguise === 'log' ? (
+        {isLog ? (
           <Row title={t('stealth.disguiseLabel')}>
             <SettingInput value={settings.disguiseLabel} maxLength={32} label={t('stealth.disguiseLabel')}
               onChange={disguiseLabel => set({ disguiseLabel })} />
           </Row>
         ) : null}
-        <Row title={t('stealth.bossKey')} desc={t('stealth.bossKey.hint')}>
+        <div className="nr-disguise-preview" data-disguise={settings.disguise} aria-label={t('stealth.preview')}>
+          <span className="nr-disguise-tag">{t('stealth.preview')}</span>
+          <div className="nr-disguise-bar">
+            {isBare ? (
+              <span className="nr-disguise-bare">{t('stealth.disguise.bare')}</span>
+            ) : (
+              <>
+                <span className="nr-preview-mark" aria-hidden="true">
+                  <Icon name={isLog ? 'terminal' : 'book'} size={12} />
+                </span>
+                {isLog ? (
+                  <span className="nr-preview-label nr-preview-mono">{settings.disguiseLabel || 'trace.log'}</span>
+                ) : (
+                  <span className="nr-preview-label">
+                    <span>{t('style.preview.book')}</span>
+                    <span className="nr-preview-sep" aria-hidden="true">·</span>
+                    <span className="nr-preview-chapter">{t('style.preview.chapter')}</span>
+                  </span>
+                )}
+                <span className="nr-preview-count nr-num">{isLog ? '#48/120' : '48/120'}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <Row
+          title={t('stealth.bossKey')}
+          desc={(
+            <span className="nr-kbd-hint">
+              <span className="nr-kbd-combo"><Kbd>Option</Kbd><span aria-hidden="true">+</span><Kbd>H</Kbd></span>
+              <span>{t('stealth.bossKey.hint')}</span>
+            </span>
+          )}
+        >
           <Switch on={settings.bossKey} label={t('stealth.bossKey')} onChange={(value) => set({ bossKey: value })} />
         </Row>
         <Row title={t('stealth.hideOnBlur')}>

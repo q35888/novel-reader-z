@@ -3,7 +3,9 @@
  * 内容由共享 store 驱动，阅读页、浮层和这里始终停在同一个位置。
  */
 import { fontStack } from '../../shared/fonts.js'
+import { formatPassageText } from '../../shared/typography.js'
 import { store } from '../core/store.js'
+import { board } from '../shell/board.js'
 import { measurePages } from './pages.js'
 
 // 只保留当前段的轻量元信息，避免长期持有整段正文字符串。
@@ -33,9 +35,10 @@ function samePassage(mark, passage) {
 }
 
 const ICONS = {
-  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
-  up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>',
-  down: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
+  log: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l3.2 3L4 11M8.8 11H12"/></svg>',
+  prev: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 4L5.8 8l4 4"/></svg>',
+  next: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 4l4 4-4 4"/></svg>',
   close:
     '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>',
 }
@@ -64,6 +67,7 @@ export class ReadingBlock {
     this.busy = false
     this.pages = []
     this.page = 0
+    this.markKind = ''
     this.root = this.build()
   }
 
@@ -72,28 +76,35 @@ export class ReadingBlock {
     root.tabIndex = -1
     root.dataset.novelReader = '1'
     this.root = root
-    this.applyLook()
 
     const bar = el('div', 'nr-bar')
-    const mark = el('span', 'nr-mark')
-    mark.innerHTML = ICONS.book
-    const label = el('span', 'nr-label')
+    this.markNode = el('span', 'nr-mark')
+    this.labelNode = el('span', 'nr-label')
     this.titleNode = el('b', 'nr-title')
     this.sepNode = el('span', 'nr-sep', '·')
     this.chapterNode = el('span', 'nr-chapter')
-    label.append(this.titleNode, this.sepNode, this.chapterNode)
+    this.labelNode.append(this.titleNode, this.sepNode, this.chapterNode)
+    // 书名模式下点按标题可直接打开快捷面板调字体/目录，日志与隐藏模式完全不暴露入口
+    this.labelNode.addEventListener('click', (event) => {
+      if (store.state.settings.disguise !== 'subtle') return
+      event.preventDefault()
+      event.stopPropagation()
+      board.toggle()
+    })
     this.countNode = el('span', 'nr-count nr-num')
     this.pageNode = el('span', 'nr-page nr-num')
     this.pageNode.setAttribute('aria-live', 'polite')
     const tools = el('div', 'nr-tools')
-    this.prevBtn = this.button('up', 'passage.prev', () => this.step(-1))
-    this.nextBtn = this.button('down', 'passage.next', () => this.step(1))
+    this.prevBtn = this.button('prev', 'passage.prev', () => this.step(-1))
+    this.nextBtn = this.button('next', 'passage.next', () => this.step(1))
+    const toolsSep = el('span', 'nr-tools-sep')
+    toolsSep.setAttribute('aria-hidden', 'true')
     this.closeBtn = this.button('close', 'passage.close', () => this.close())
-    tools.append(this.prevBtn, this.nextBtn, this.closeBtn)
+    tools.append(this.prevBtn, this.nextBtn, toolsSep, this.closeBtn)
     this.progressFill = el('i')
     const progress = el('div', 'nr-bar-progress')
     progress.append(this.progressFill)
-    bar.append(mark, label, this.countNode, this.pageNode, tools, progress)
+    bar.append(this.markNode, this.labelNode, this.countNode, this.pageNode, tools, progress)
 
     const body = el('div', 'nr-body')
     this.textNode = el('p', 'nr-text')
@@ -105,6 +116,7 @@ export class ReadingBlock {
     root.append(bar, body)
     this.bar = bar
     this.body = body
+    this.applyLook()
     return root
   }
 
@@ -123,20 +135,37 @@ export class ReadingBlock {
     return node
   }
 
-  /** 字号、行距、字体与伪装抬头都走 CSS 变量，改设置不必重建 DOM。 */
+  /** 字号、行距、字距、墨色、字体与伪装抬头都走 CSS 变量，改设置不必重建 DOM。 */
   applyLook() {
     const settings = store.state.settings
     this.root.dataset.disguise = settings.disguise
+    this.root.dataset.ink = settings.inkTone || 'soft'
     this.root.style.setProperty('--nr-fs', `${settings.fontSize}px`)
     this.root.style.setProperty('--nr-lh', String(settings.lineHeight))
+    this.root.style.setProperty('--nr-ls', `${settings.letterSpacing ?? 0.01}em`)
     this.root.style.setProperty('--nr-font', fontStack(settings))
     this.root.style.setProperty('--nr-rows', { short: 7, medium: 11, long: 15 }[settings.density])
+    if (this.markNode) {
+      const nextMark = settings.disguise === 'log' ? 'log' : 'book'
+      if (this.markKind !== nextMark) {
+        this.markKind = nextMark
+        this.markNode.innerHTML = ICONS[nextMark]
+      }
+    }
+    if (this.labelNode) {
+      const interactive = settings.disguise === 'subtle'
+      this.labelNode.dataset.interactive = interactive ? 'true' : 'false'
+      this.labelNode.title = interactive ? this.t('passage.openPanel') : ''
+    }
   }
 
   syncLabels() {
     for (const node of this.root.querySelectorAll('.nr-ic[data-key]')) {
       node.setAttribute('aria-label', this.t(node.dataset.key))
       node.title = this.t(node.dataset.key)
+    }
+    if (this.labelNode && store.state.settings.disguise === 'subtle') {
+      this.labelNode.title = this.t('passage.openPanel')
     }
   }
 
@@ -229,8 +258,14 @@ export class ReadingBlock {
 
   renderBody() {
     const passage = this.passage
+    const settings = store.state.settings
     this.textNode.dataset.empty = passage.text ? 'false' : 'true'
-    this.textNode.textContent = passage.text || this.t('passage.end')
+    this.textNode.textContent = passage.text
+      ? formatPassageText(passage.text, {
+          textIndent: settings.textIndent,
+          startsParagraph: passage.startsParagraph,
+        })
+      : this.t('passage.end')
     if (!this.textNode.isConnected) this.body.replaceChildren(this.textNode)
   }
 
@@ -239,7 +274,7 @@ export class ReadingBlock {
     const pages = measurePages(this.textNode)
     if (!pages) return
     this.pages = pages
-    const index = pages.findLastIndex(page => page.offset <= this.anchor)
+    const index = Math.max(0, pages.findLastIndex(page => page.offset <= this.anchor))
     this.showPage(index, this.anchor === Infinity)
   }
 
@@ -338,10 +373,12 @@ export class ReadingBlock {
   }
 
   syncSettings() {
-    if (this.settings === store.state.settings) return
+    const prev = this.settings
+    if (prev === store.state.settings) return
     this.settings = store.state.settings
     this.applyLook()
     if (this.passage) {
+      if (prev?.textIndent !== this.settings.textIndent) this.renderBody()
       this.renderHeader()
       this.paginate()
     }

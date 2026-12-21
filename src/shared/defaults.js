@@ -21,8 +21,28 @@ export const TRIGGERS = ['alt', 'direct']
 /** 伪装抬头样式。 */
 export const DISGUISES = ['subtle', 'log', 'bare']
 
-/** 字体风格。 */
-export const FONT_FAMILIES = ['serif', 'sans', 'kai', 'fangsong', 'mono', 'custom']
+/** 字体风格（保留历史 6 档枚举，新增宿主对齐与多风格阅读字体）。 */
+export const FONT_FAMILIES = [
+  'host',
+  'host-code',
+  'sans',
+  'misans',
+  'noto-sans',
+  'round',
+  'book',
+  'serif',
+  'mincho',
+  'kai',
+  'fangsong',
+  'mono',
+  'custom',
+]
+
+/** 段落首行排版方式：首行缩进两格，或现代顶格。 */
+export const TEXT_INDENTS = ['indent', 'flush']
+
+/** 正文墨色深浅：高对比标准、护眼柔和、低调摸鱼。 */
+export const INK_TONES = ['standard', 'soft', 'muted']
 
 /** 可启用的小说挂载区域，顺序即界面展示顺序。 */
 export const REGIONS = ['command', 'read', 'search', 'edit', 'other', 'think']
@@ -105,11 +125,17 @@ export const DEFAULT_SETTINGS = {
   /** 段落密度。 */
   density: 'medium',
   /** 正文字号（px）。 */
-  fontSize: 13.5,
+  fontSize: 14,
   /** 行高倍数。 */
   lineHeight: 1.85,
-  /** 字体风格：serif | sans | mono。 */
-  fontFamily: 'serif',
+  /** 字间距（em）。 */
+  letterSpacing: 0.01,
+  /** 首行缩进方式：indent | flush。 */
+  textIndent: 'indent',
+  /** 墨色深浅：standard | soft | muted。 */
+  inkTone: 'soft',
+  /** 字体风格：默认跟随 DSH 宿主正文。 */
+  fontFamily: 'host',
   customFont: '',
   /** 是否在输入框下方显示极简入口。 */
   showDockPill: false,
@@ -121,6 +147,11 @@ function clampNumber(value, min, max, fallback) {
   const n = Number(value)
   if (!Number.isFinite(n)) return fallback
   return Math.min(max, Math.max(min, n))
+}
+
+function round(value, digits) {
+  const factor = 10 ** digits
+  return Math.round(value * factor) / factor
 }
 
 function pickEnum(value, allowed, fallback) {
@@ -146,8 +177,11 @@ export function normalizeSettings(input) {
     bossKey: bool(raw.bossKey, DEFAULT_SETTINGS.bossKey),
     hideOnBlur: bool(raw.hideOnBlur, DEFAULT_SETTINGS.hideOnBlur),
     density: pickEnum(raw.density, DENSITY_ORDER, DEFAULT_SETTINGS.density),
-    fontSize: clampNumber(raw.fontSize, 11, 20, DEFAULT_SETTINGS.fontSize),
-    lineHeight: clampNumber(raw.lineHeight, 1.4, 2.4, DEFAULT_SETTINGS.lineHeight),
+    fontSize: round(clampNumber(raw.fontSize, 11, 20, DEFAULT_SETTINGS.fontSize), 1),
+    lineHeight: round(clampNumber(raw.lineHeight, 1.4, 2.4, DEFAULT_SETTINGS.lineHeight), 2),
+    letterSpacing: round(clampNumber(raw.letterSpacing, 0, 0.08, DEFAULT_SETTINGS.letterSpacing), 3),
+    textIndent: pickEnum(raw.textIndent, TEXT_INDENTS, DEFAULT_SETTINGS.textIndent),
+    inkTone: pickEnum(raw.inkTone, INK_TONES, DEFAULT_SETTINGS.inkTone),
     fontFamily: pickEnum(raw.fontFamily, FONT_FAMILIES, DEFAULT_SETTINGS.fontFamily),
     customFont: typeof raw.customFont === 'string' ? raw.customFont.trim().replace(/[\x00-\x1f]/g, '').slice(0, 80) : '',
     showDockPill: bool(raw.showDockPill, DEFAULT_SETTINGS.showDockPill),

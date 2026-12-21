@@ -15,8 +15,8 @@ function clampGeom(x, y, width) {
 }
 
 function defaultGeom() {
-  const width = Math.min(440, window.innerWidth - 20)
-  return clampGeom(window.innerWidth - width - 24, window.innerHeight - Math.min(560, window.innerHeight * 0.7) - 40, width)
+  const width = Math.min(484, window.innerWidth - 20)
+  return clampGeom(window.innerWidth - width - 24, window.innerHeight - Math.min(600, window.innerHeight * 0.74) - 40, width)
 }
 
 function readGeom() {

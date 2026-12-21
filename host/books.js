@@ -309,6 +309,7 @@ export class Library {
       total,
       percent: current.percent,
       text: item.text,
+      startsParagraph: item.startsParagraph !== false,
       ...(withOutline ? { chapters: segmented.chapters } : {}),
     }
   }

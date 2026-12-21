@@ -9,8 +9,9 @@ import { DEFAULT_SETTINGS } from '../src/shared/defaults.js'
 import { store } from '../src/client/core/store.js'
 import { api } from '../src/client/core/api.js'
 import { createT } from '../src/client/core/i18n.js'
-import { normalizeSettings, FONT_FAMILIES } from '../src/shared/defaults.js'
+import { normalizeSettings, FONT_FAMILIES, TEXT_INDENTS, INK_TONES } from '../src/shared/defaults.js'
 import * as fonts from '../src/shared/fonts.js'
+import { formatPassageText, STYLE_PRESETS, matchesPreset } from '../src/shared/typography.js'
 
 function library(t) {
   const home = fs.realpathSync(os.tmpdir())
@@ -114,19 +115,72 @@ test('中文和英文区域代码也能识别',()=>{
   assert.equal(createT('en-GB')('tab.library'),'Library')
   assert.equal(createT('zh-CN')('tab.style'),'排版')
 })
-test('宋体、黑体、楷体及自定义字体在重启后仍可用', t => {
+test('全部字体档位（含跟随 DSH 与多风格阅读体）及自定义字体在重启后仍可用', t => {
   const lib = library(t)
-  for (const fontFamily of ['serif','sans','kai','fangsong','mono','custom']) {
-    assert.ok(FONT_FAMILIES.includes(fontFamily), fontFamily)
+  assert.equal(DEFAULT_SETTINGS.fontFamily, 'host')
+  assert.match(fonts.FONT_STACKS.host, /--dsw-font-family/)
+  assert.match(fonts.FONT_STACKS['host-code'], /--ds-font-family-code/)
+  for (const fontFamily of FONT_FAMILIES) {
     lib.state.settings = normalizeSettings({ fontFamily, customFont: '  思源宋体 CN  ' })
     lib.save()
-    const { settings } = new Library({ booksDir:lib.dir }).state
+    const { settings } = new Library({ booksDir: lib.dir }).state
     assert.equal(settings.fontFamily, fontFamily)
-    assert.equal(settings.customFont,'思源宋体 CN')
+    assert.equal(settings.customFont, '思源宋体 CN')
     assert.match(fonts.fontStack(settings), fontFamily === 'custom' ? /^"思源宋体 CN",/ : /serif|monospace/)
   }
-  assert.equal(fonts.fontStack({fontFamily:'custom',customFont:''}),fonts.FONT_STACKS.serif)
-  assert.equal(normalizeSettings({customFont:'x'.repeat(200)}).customFont.length,80)
+  assert.equal(fonts.fontStack({ fontFamily: 'custom', customFont: '' }), fonts.FONT_STACKS.host)
+  assert.equal(normalizeSettings({ customFont: 'x'.repeat(200) }).customFont.length, 80)
+})
+test('正文缩进归一化修复首段顶格错位，且不误缩进段内续行', () => {
+  // 模拟宿主 trim 后首段丢缩进、后续段带全角缩进的真实网文
+  const trimmed = '他看过秦岚的档案。\n　　甚至很多时候劣势很大。\n　　所以必须依靠武道造诣。'
+  assert.equal(
+    formatPassageText(trimmed, { textIndent: 'indent', startsParagraph: true }),
+    '\u3000\u3000他看过秦岚的档案。\n\u3000\u3000甚至很多时候劣势很大。\n\u3000\u3000所以必须依靠武道造诣。',
+  )
+  // 旧宿主未传 startsParagraph 时也默认补齐首行缩进
+  assert.ok(formatPassageText(trimmed, { textIndent: 'indent' }).startsWith('\u3000\u3000他看过'))
+  // 段内续行不误加首行缩进，仅后续自然段缩进
+  assert.equal(
+    formatPassageText(trimmed, { textIndent: 'indent', startsParagraph: false }),
+    '他看过秦岚的档案。\n\u3000\u3000甚至很多时候劣势很大。\n\u3000\u3000所以必须依靠武道造诣。',
+  )
+  // 顶格模式全部去除杂乱前导空白
+  assert.equal(
+    formatPassageText(trimmed, { textIndent: 'flush', startsParagraph: true }),
+    '他看过秦岚的档案。\n甚至很多时候劣势很大。\n所以必须依靠武道造诣。',
+  )
+  // 英文段落使用 2em 空白缩进，多余空行收敛为双换行
+  assert.equal(
+    formatPassageText('First line.\n\n\nSecond line.', { textIndent: 'indent', startsParagraph: true }),
+    '\u2003\u2003First line.\n\n\u2003\u2003Second line.',
+  )
+})
+test('segmentBook 准确标记自然段首与段内续行，新排版设置项正常收敛与持久化', t => {
+  const sentence = '这是一段很长的连续句子，中间没有任何换行符。'
+  const longPara = `　　${sentence.repeat(20)}\n　　${sentence}`
+  const segmented = segmentBook(splitChapters(longPara), 'short')
+  assert.equal(segmented.passages.length, 3)
+  assert.equal(segmented.passages[0].startsParagraph, true)
+  assert.equal(segmented.passages[1].startsParagraph, false)
+  assert.equal(segmented.passages[2].startsParagraph, true)
+
+  const lib = library(t)
+  for (const textIndent of TEXT_INDENTS) {
+    for (const inkTone of INK_TONES) {
+      lib.state.settings = normalizeSettings({ textIndent, inkTone, letterSpacing: 0.03 })
+      lib.save()
+      const reread = new Library({ booksDir: lib.dir }).state.settings
+      assert.equal(reread.textIndent, textIndent)
+      assert.equal(reread.inkTone, inkTone)
+      assert.equal(reread.letterSpacing, 0.03)
+    }
+  }
+  assert.equal(normalizeSettings({ letterSpacing: 99, textIndent: 'bad', inkTone: 'bad' }).letterSpacing, 0.08)
+  assert.equal(normalizeSettings({ letterSpacing: -2 }).letterSpacing, 0)
+  for (const preset of STYLE_PRESETS) {
+    assert.equal(matchesPreset(normalizeSettings(preset.patch), preset), true)
+  }
 })
 test('日志表头不输出书名与章节，老板键识别物理键',()=>{
   const read=name=>fs.readFileSync(new URL(`../src/client/stealth/${name}.js`,import.meta.url),'utf8')

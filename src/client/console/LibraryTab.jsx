@@ -126,7 +126,9 @@ export function LibraryTab({ t, state, names, onPick, busy, perform, importer })
               const { index, total, percent } = bookProgress(book, state.progress[book.id], state.settings.density)
               const current = book.id === state.currentBookId
               const title = names.get(book.id)
+              const ext = book.ext.replace(/^\./, '').toUpperCase()
               const progress = total ? t('shelf.progress', { index: index + 1, total, percent }) : `${Math.round(book.bytes / 1024)} KB`
+              const clamped = Math.min(100, Math.max(0, percent || 0))
               return (
                 <div key={book.id} className="nr-book" data-current={current}>
                   <div className="nr-book-row">
@@ -140,7 +142,11 @@ export function LibraryTab({ t, state, names, onPick, busy, perform, importer })
                           {current && <span className="nr-tag">{t('shelf.current')}</span>}
                         </span>
                         <span className="nr-book-meta nr-num">
-                          {book.ext.toUpperCase()} · {progress}
+                          <span className="nr-ext-badge">{ext}</span>
+                          <span className="nr-book-progress-text">{progress}</span>
+                        </span>
+                        <span className="nr-book-meter" data-done={clamped >= 100 ? 'true' : 'false'} aria-hidden="true">
+                          <i style={{ width: `${clamped}%` }} />
                         </span>
                       </span>
                     </button>

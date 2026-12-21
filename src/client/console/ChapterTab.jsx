@@ -84,7 +84,9 @@ export function ChapterTab({ t, hasBook, outline, at, busy, locate, onShelf, onJ
               <button key={item.index} type="button" ref={active ? currentRow : null}
                 disabled={busy} aria-current={active ? 'location' : undefined}
                 onClick={() => onJump(position)} title={item.title}>
-                <span className="nr-toc-idx" aria-hidden="true">{active && <Icon name="mark" size={15} />}</span>
+                <span className="nr-toc-idx nr-num" aria-hidden="true">
+                  {active ? <Icon name="mark" size={14} /> : position + 1}
+                </span>
                 <span className="nr-toc-title">{item.title || t('passage.untitled')}</span>
                 {active && <span className="nr-tag">{t('chapter.current')}</span>}
               </button>

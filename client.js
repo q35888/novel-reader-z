@@ -170,7 +170,23 @@ var DENSITY_ORDER = ["short", "medium", "long"];
 var BOOK_EXTS = [".txt", ".md", ".markdown", ".epub"];
 var TRIGGERS = ["alt", "direct"];
 var DISGUISES = ["subtle", "log", "bare"];
-var FONT_FAMILIES = ["serif", "sans", "kai", "fangsong", "mono", "custom"];
+var FONT_FAMILIES = [
+  "host",
+  "host-code",
+  "sans",
+  "misans",
+  "noto-sans",
+  "round",
+  "book",
+  "serif",
+  "mincho",
+  "kai",
+  "fangsong",
+  "mono",
+  "custom"
+];
+var TEXT_INDENTS = ["indent", "flush"];
+var INK_TONES = ["standard", "soft", "muted"];
 var REGIONS = ["command", "read", "search", "edit", "other", "think"];
 var REGION_PREFIXES = {
   command: [
@@ -246,11 +262,17 @@ var DEFAULT_SETTINGS = {
   /** 段落密度。 */
   density: "medium",
   /** 正文字号（px）。 */
-  fontSize: 13.5,
+  fontSize: 14,
   /** 行高倍数。 */
   lineHeight: 1.85,
-  /** 字体风格：serif | sans | mono。 */
-  fontFamily: "serif",
+  /** 字间距（em）。 */
+  letterSpacing: 0.01,
+  /** 首行缩进方式：indent | flush。 */
+  textIndent: "indent",
+  /** 墨色深浅：standard | soft | muted。 */
+  inkTone: "soft",
+  /** 字体风格：默认跟随 DSH 宿主正文。 */
+  fontFamily: "host",
   customFont: "",
   /** 是否在输入框下方显示极简入口。 */
   showDockPill: false
@@ -260,6 +282,10 @@ function clampNumber(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
+}
+function round(value, digits) {
+  const factor = 10 ** digits;
+  return Math.round(value * factor) / factor;
 }
 function pickEnum(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
@@ -282,8 +308,11 @@ function normalizeSettings(input) {
     bossKey: bool(raw.bossKey, DEFAULT_SETTINGS.bossKey),
     hideOnBlur: bool(raw.hideOnBlur, DEFAULT_SETTINGS.hideOnBlur),
     density: pickEnum(raw.density, DENSITY_ORDER, DEFAULT_SETTINGS.density),
-    fontSize: clampNumber(raw.fontSize, 11, 20, DEFAULT_SETTINGS.fontSize),
-    lineHeight: clampNumber(raw.lineHeight, 1.4, 2.4, DEFAULT_SETTINGS.lineHeight),
+    fontSize: round(clampNumber(raw.fontSize, 11, 20, DEFAULT_SETTINGS.fontSize), 1),
+    lineHeight: round(clampNumber(raw.lineHeight, 1.4, 2.4, DEFAULT_SETTINGS.lineHeight), 2),
+    letterSpacing: round(clampNumber(raw.letterSpacing, 0, 0.08, DEFAULT_SETTINGS.letterSpacing), 3),
+    textIndent: pickEnum(raw.textIndent, TEXT_INDENTS, DEFAULT_SETTINGS.textIndent),
+    inkTone: pickEnum(raw.inkTone, INK_TONES, DEFAULT_SETTINGS.inkTone),
     fontFamily: pickEnum(raw.fontFamily, FONT_FAMILIES, DEFAULT_SETTINGS.fontFamily),
     customFont: typeof raw.customFont === "string" ? raw.customFont.trim().replace(/[\x00-\x1f]/g, "").slice(0, 80) : "",
     showDockPill: bool(raw.showDockPill, DEFAULT_SETTINGS.showDockPill)
@@ -371,14 +400,52 @@ var zh_default = {
   "library.delete.confirm": "确认删除",
   "library.dir": "书库目录",
   "library.refresh": "刷新",
+  "style.fontFamily.host": "跟随 DSH",
+  "style.fontFamily.host-code": "DSH 代码",
+  "style.fontFamily.sans": "苹方黑体",
+  "style.fontFamily.misans": "MiSans",
+  "style.fontFamily.noto-sans": "思源黑体",
+  "style.fontFamily.round": "筑紫圆体",
+  "style.fontFamily.book": "典雅书宋",
   "style.fontFamily.serif": "宋体",
-  "style.fontFamily.sans": "黑体",
+  "style.fontFamily.mincho": "明朝体",
   "style.fontFamily.kai": "楷体",
   "style.fontFamily.fangsong": "仿宋",
+  "style.fontFamily.mono": "等宽",
   "style.fontFamily.custom": "自定义",
+  "style.fontGroup.host": "宿主字体",
+  "style.fontGroup.sans": "无衬线",
+  "style.fontGroup.serif": "衬线与书风",
+  "style.fontGroup.other": "等宽与自定义",
+  "style.fontSample": "永 Aa",
+  "style.recommended": "推荐",
   "style.customFont": "字体名",
-  "style.customFont.hint": "填本机已装的字体，找不到就回落宋体",
-  "style.customFont.placeholder": "例如 思源宋体 CN",
+  "style.customFont.hint": "输入本机已装字体名，留空或未命中时跟随 DSH",
+  "style.customFont.placeholder": "例如 霞鹜文楷、MiSans",
+  "style.customFont.suggestions": "常用本机字体",
+  "style.customFont.matched": "已匹配本机字体",
+  "style.customFont.missing": "未检测到该字体，已回落",
+  "style.presets": "快捷方案",
+  "style.preset.dsh": "对齐 DSH",
+  "style.preset.book": "护眼书风",
+  "style.preset.compact": "紧凑隐蔽",
+  "style.reset": "恢复默认",
+  "style.textIndent": "段落首行",
+  "style.textIndent.indent": "首行缩进",
+  "style.textIndent.flush": "顶格对齐",
+  "style.letterSpacing": "字距",
+  "style.inkTone": "墨色",
+  "style.inkTone.standard": "标准",
+  "style.inkTone.soft": "柔和",
+  "style.inkTone.muted": "低调",
+  "style.preview.theme": "预览主题",
+  "style.preview.auto": "跟随",
+  "style.preview.light": "浅色",
+  "style.preview.dark": "深色",
+  "style.preview.book": "示例书籍",
+  "style.preview.chapter": "第 48 章 夜雨",
+  "style.decrease": "减小",
+  "style.increase": "增大",
   "stealth.open": "阅读入口",
   "stealth.privacy": "显示与隐藏",
   "stealth.enabled": "启用行内阅读",
@@ -396,8 +463,9 @@ var zh_default = {
   "stealth.disguise.log": "日志",
   "stealth.disguise.bare": "隐藏",
   "stealth.disguiseLabel": "前缀",
+  "stealth.preview": "抬头效果",
   "stealth.bossKey": "老板键",
-  "stealth.bossKey.hint": "Option + H 立即隐藏",
+  "stealth.bossKey.hint": "立即隐藏全部阅读元素",
   "stealth.hideOnBlur": "切出窗口时隐藏",
   "stealth.dock": "在输入框下方显示小说入口",
   "region.command": "命令",
@@ -414,8 +482,7 @@ var zh_default = {
   "style.fontSize": "字号",
   "style.lineHeight": "行距",
   "style.fontFamily": "字体",
-  "style.fontFamily.mono": "等宽",
-  "style.preview.sample": "雨停的时候，屋檐上还在滴水。她把书翻到折角那一页，一行一行往下读，直到走廊尽头的灯灭掉。",
+  "style.preview.sample": "雨停的时候，屋檐上还在滴水。她把书翻到折角那一页，顺着台灯光往下读。\n“天快亮了，先歇会儿吧。”门外传来轻声提醒，她却只是笑笑，翻开了第 48 页。",
   "style.backup": "进度备份",
   "style.backup.hint": "导出书目和阅读进度，不含正文",
   "style.export": "导出进度",
@@ -443,6 +510,7 @@ var zh_default = {
   "passage.pages": "段内页码",
   "passage.finished": "已读完",
   "passage.close": "收起",
+  "passage.openPanel": "打开书架与排版",
   "passage.loading": "载入中",
   "passage.empty": "在设置 → Novel Reader → 书架中导入小说",
   "passage.error": "读取失败",
@@ -535,14 +603,52 @@ var en_default = {
   "library.delete.confirm": "Confirm",
   "library.dir": "Library folder",
   "library.refresh": "Refresh",
+  "style.fontFamily.host": "Match DSH",
+  "style.fontFamily.host-code": "DSH Code",
+  "style.fontFamily.sans": "PingFang",
+  "style.fontFamily.misans": "MiSans",
+  "style.fontFamily.noto-sans": "Noto Sans",
+  "style.fontFamily.round": "Round",
+  "style.fontFamily.book": "Book Serif",
   "style.fontFamily.serif": "Song",
-  "style.fontFamily.sans": "Hei",
+  "style.fontFamily.mincho": "Mincho",
   "style.fontFamily.kai": "Kai",
   "style.fontFamily.fangsong": "Fangsong",
+  "style.fontFamily.mono": "Mono",
   "style.fontFamily.custom": "Custom",
+  "style.fontGroup.host": "Host",
+  "style.fontGroup.sans": "Sans",
+  "style.fontGroup.serif": "Serif & Script",
+  "style.fontGroup.other": "Mono & Custom",
+  "style.fontSample": "Aa 永",
+  "style.recommended": "Match",
   "style.customFont": "Font name",
-  "style.customFont.hint": "An installed font family; falls back to serif",
-  "style.customFont.placeholder": "e.g. Source Han Serif CN",
+  "style.customFont.hint": "Installed font family; falls back to DSH when blank or missing",
+  "style.customFont.placeholder": "e.g. MiSans, Charter",
+  "style.customFont.suggestions": "Local presets",
+  "style.customFont.matched": "Found locally",
+  "style.customFont.missing": "Not found locally; using fallback",
+  "style.presets": "Presets",
+  "style.preset.dsh": "Match DSH",
+  "style.preset.book": "Editorial",
+  "style.preset.compact": "Compact",
+  "style.reset": "Reset",
+  "style.textIndent": "Paragraph",
+  "style.textIndent.indent": "Indent",
+  "style.textIndent.flush": "Flush",
+  "style.letterSpacing": "Tracking",
+  "style.inkTone": "Ink",
+  "style.inkTone.standard": "Crisp",
+  "style.inkTone.soft": "Soft",
+  "style.inkTone.muted": "Muted",
+  "style.preview.theme": "Preview theme",
+  "style.preview.auto": "Auto",
+  "style.preview.light": "Light",
+  "style.preview.dark": "Dark",
+  "style.preview.book": "Sample Book",
+  "style.preview.chapter": "Ch. 48 Rain",
+  "style.decrease": "Decrease",
+  "style.increase": "Increase",
   "stealth.open": "Reading controls",
   "stealth.privacy": "Visibility",
   "stealth.enabled": "Enable inline reading",
@@ -560,8 +666,9 @@ var en_default = {
   "stealth.disguise.log": "Log",
   "stealth.disguise.bare": "Bare",
   "stealth.disguiseLabel": "Prefix",
+  "stealth.preview": "Header preview",
   "stealth.bossKey": "Panic key",
-  "stealth.bossKey.hint": "Option + H hides instantly",
+  "stealth.bossKey.hint": "Hide all reading panels instantly",
   "stealth.hideOnBlur": "Hide on blur",
   "stealth.dock": "Composer entry",
   "region.command": "Commands",
@@ -578,8 +685,7 @@ var en_default = {
   "style.fontSize": "Font size",
   "style.lineHeight": "Line height",
   "style.fontFamily": "Typeface",
-  "style.fontFamily.mono": "Mono",
-  "style.preview.sample": "The rain had stopped, but the eaves still dripped. She turned to the folded page and read line by line, until the light at the end of the corridor went out.",
+  "style.preview.sample": "The rain had stopped, yet the eaves still dripped. She turned to the folded page and read on under the quiet desk lamp.\n“Dawn is near—rest a while,” came a voice outside. She smiled and turned to page 48.",
   "style.backup": "Reading progress",
   "style.backup.hint": "Exports book names and progress, not the text.",
   "style.export": "Export progress",
@@ -607,6 +713,7 @@ var en_default = {
   "passage.pages": "Page within passage",
   "passage.finished": "The end",
   "passage.close": "Close",
+  "passage.openPanel": "Open shelf & layout",
   "passage.loading": "Loading",
   "passage.empty": "Import a book in Settings → Novel Reader → Shelf.",
   "passage.error": "Could not load",
@@ -928,16 +1035,16 @@ function useStore() {
 var import_react3 = require("react");
 
 // src/client/styles/tokens.css
-var tokens_default = "/* 只吃宿主主题变量，亮/暗色跟着 DSH 走 */\n.nr-console,\n.nr-panel,\n.nr-block {\n  --nr-ink: var(--dsw-alias-label-primary, #1b1d21);\n  --nr-ink-2: var(--dsw-alias-label-secondary, #6b7280);\n  --nr-bg: var(--dsw-alias-bg-layer-1, #ffffff);\n  --nr-bg-2: var(--dsw-alias-bg-layer-2, #f5f6f8);\n  --nr-bg-base: var(--dsw-alias-bg-base, #ffffff);\n  --nr-line: var(--dsw-alias-border-l1, #e6e8ec);\n  --nr-line-2: var(--dsw-alias-border-l2, #d5d9e0);\n  --nr-accent: var(--dsw-alias-brand-primary, #2f6fed);\n  --nr-ok: var(--dsw-alias-state-success-primary, #12805c);\n  --nr-warn: var(--dsw-alias-state-warn-primary, #b45309);\n  --nr-err: var(--dsw-alias-state-error-primary, #d92d20);\n  --nr-ease: cubic-bezier(0.22, 1, 0.36, 1);\n  --nr-spring: cubic-bezier(0.34, 1.42, 0.64, 1);\n  --nr-r: 14px;\n  --nr-fs: 13.5px;\n  --nr-lh: 1.85;\n\n  color: var(--nr-ink);\n  font-size: 13.5px;\n  line-height: 1.55;\n  -webkit-font-smoothing: antialiased;\n}\n\n.nr-console *,\n.nr-panel *,\n.nr-block * {\n  box-sizing: border-box;\n}\n\n.nr-console button,\n.nr-panel button,\n.nr-block button {\n  font-family: inherit;\n}\n\n.nr-console :focus-visible,\n.nr-panel :focus-visible,\n.nr-block :focus-visible,\n.nr-pill:focus-visible {\n  outline: 2px solid var(--nr-accent);\n  outline-offset: 2px;\n}\n\n.nr-num {\n  font-variant-numeric: tabular-nums;\n  font-feature-settings: 'tnum';\n}\n";
+var tokens_default = "/* 只吃宿主主题变量，亮/暗色与字体栈跟着 DSH 走 */\n.nr-console,\n.nr-panel,\n.nr-block {\n  --nr-font-ui: var(\n    --dsw-font-family,\n    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',\n    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif\n  );\n  --nr-font-code: var(\n    --ds-font-family-code,\n    'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas,\n    'Liberation Mono', Menlo, Courier, 'PingFang SC', 'Microsoft YaHei', monospace\n  );\n  --nr-ink: var(--dsw-alias-label-primary, #1b1d21);\n  --nr-ink-2: var(--dsw-alias-label-secondary, #6b7280);\n  --nr-bg: var(--dsw-alias-bg-layer-1, #ffffff);\n  --nr-bg-2: var(--dsw-alias-bg-layer-2, #f5f6f8);\n  --nr-bg-base: var(--dsw-alias-bg-base, #ffffff);\n  --nr-line: var(--dsw-alias-border-l1, #e6e8ec);\n  --nr-line-2: var(--dsw-alias-border-l2, #d5d9e0);\n  --nr-accent: var(--dsw-alias-brand-primary, #2f6fed);\n  --nr-ok: var(--dsw-alias-state-success-primary, #12805c);\n  --nr-warn: var(--dsw-alias-state-warn-primary, #b45309);\n  --nr-err: var(--dsw-alias-state-error-primary, #d92d20);\n  --nr-ease: cubic-bezier(0.22, 1, 0.36, 1);\n  --nr-spring: cubic-bezier(0.34, 1.42, 0.64, 1);\n  --nr-r: 14px;\n  --nr-fs: 14px;\n  --nr-lh: 1.85;\n  --nr-ls: 0.01em;\n  --nr-text-ink: var(--nr-ink);\n\n  color: var(--nr-ink);\n  font-family: var(--nr-font-ui);\n  font-size: 13.5px;\n  line-height: 1.55;\n  -webkit-font-smoothing: antialiased;\n}\n\n/* 墨色深浅：保持亮/暗主题均高于 WCAG AA 对比度 */\n.nr-block[data-ink='standard'],\n.nr-preview-card[data-ink='standard'] {\n  --nr-text-ink: var(--nr-ink);\n}\n.nr-block[data-ink='soft'],\n.nr-preview-card[data-ink='soft'] {\n  --nr-text-ink: color-mix(in srgb, var(--nr-ink) 88%, var(--nr-bg));\n}\n.nr-block[data-ink='muted'],\n.nr-preview-card[data-ink='muted'] {\n  --nr-text-ink: color-mix(in srgb, var(--nr-ink) 74%, var(--nr-bg));\n}\n\n.nr-console *,\n.nr-panel *,\n.nr-block * {\n  box-sizing: border-box;\n}\n\n.nr-console button,\n.nr-panel button,\n.nr-block button {\n  font-family: inherit;\n}\n\n.nr-console :focus-visible,\n.nr-panel :focus-visible,\n.nr-block :focus-visible,\n.nr-pill:focus-visible {\n  outline: 2px solid var(--nr-accent);\n  outline-offset: 2px;\n}\n\n.nr-num {\n  font-variant-numeric: tabular-nums;\n  font-feature-settings: 'tnum';\n}\n";
 
 // src/client/styles/console.css
-var console_default = "/* 设置页：细线卡片 + 弹性控件，对齐 DSH 自带的插件设置语言 */\n\n.nr-console {\n  container: reader / inline-size;\n  box-sizing: border-box;\n  width: 100%;\n  min-width: 0;\n  max-width: 664px;\n  margin: 0 auto;\n  padding: 2px 2px 12px;\n}\n.nr-console svg { flex: none; }\n.nr-console select, .nr-console input { font: inherit; color: inherit; min-width: 0; }\n.nr-console select { cursor: pointer; }\n.nr-console option { background: var(--nr-bg); color: var(--nr-ink); }\n.nr-console button:disabled, .nr-console select:disabled { cursor: default; }\n\n/* 当前在读 */\n.nr-now {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: 6px;\n  padding: 11px 15px 13px;\n  margin-bottom: 7px;\n  border: 1px solid color-mix(in srgb, var(--nr-accent) 12%, var(--nr-line));\n  border-radius: var(--nr-r);\n  background: color-mix(in srgb, var(--nr-accent) 4%, var(--nr-bg));\n}\n.nr-now-top, .nr-now-bottom, .nr-pick, .nr-nav, .nr-now-chapter {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n.nr-now-top, .nr-now-bottom { justify-content: space-between; }\n.nr-pick {\n  position: relative;\n  color: var(--nr-accent);\n  cursor: pointer;\n  border-radius: 6px;\n  padding-right: 6px;\n}\n.nr-pick > b {\n  min-width: 0;\n  color: var(--nr-ink);\n  font-size: 16px;\n  line-height: 1.45;\n  font-weight: 650;\n  padding: 3px 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n/* 换书文字与标题使用同一个原生选择框的点击区域。 */\n.nr-console .nr-pick select {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  opacity: 0;\n}\n.nr-pick:focus-within { outline: 2px solid var(--nr-accent); outline-offset: 2px; }\n.nr-pick > span {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  font-size: 12px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.nr-pick:hover { background: color-mix(in srgb, var(--nr-accent) 7%, transparent); }\n.nr-now-chapter {\n  background: none;\n  border: 0;\n  padding: 4px 0;\n  font-size: 13px;\n  cursor: pointer;\n  color: var(--nr-ink-2);\n}\n.nr-now-chapter:hover { color: var(--nr-accent); }\n.nr-now-chapter span, .nr-toc-title, .nr-status, .nr-book-title, .nr-book-meta {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.nr-now-meta {\n  font-size: 16px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n.nr-nav { flex: none; gap: 6px; }\n.nr-nav .nr-btn { padding: 4px 8px; gap: 3px; }\n\n/* 进度条：类名避开阅读块的抬头条 .nr-bar */\n.nr-meter {\n  height: 4px;\n  margin-top: 3px;\n  border-radius: 3px;\n  /* 轨道要和卡片背景拉开一点，0% 时也看得出这条线 */\n  background: color-mix(in srgb, var(--nr-ink) 10%, transparent);\n  overflow: hidden;\n}\n.nr-meter > i {\n  display: block;\n  height: 100%;\n  border-radius: 3px;\n  background: var(--nr-accent);\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 长设置页在底部操作时，状态和重试按钮也留在视口里。 */\n.nr-feedback {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--nr-bg);\n  margin-bottom: 13px;\n}\n.nr-feedback:empty { display: none; }\n.nr-console [role='tabpanel'] :focus-visible { scroll-margin-block-start: 58px; }\n.nr-feedback:has(.nr-alert) + [role='tabpanel'] :focus-visible { scroll-margin-block-start: 125px; }\n\n/* 指示条由选中项自身定位，侧栏缩放和语言切换时无需重新测量。 */\n.nr-tab-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  border-bottom: 1px solid var(--nr-line);\n}\n.nr-status { color: var(--nr-ink-2); font-size: 12px; }\n.nr-tabs { display: flex; align-items: stretch; gap: 3px; }\n.nr-tab {\n  position: relative;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 10px 13px;\n  min-height: 42px;\n  font-size: 14px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  border-radius: 9px 9px 0 0;\n  transition: color 0.18s var(--nr-ease), background 0.18s var(--nr-ease);\n}\n.nr-tab:hover {\n  color: var(--nr-ink);\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-tab[aria-selected='true'] {\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-tab[aria-selected='true']::after {\n  content: '';\n  position: absolute;\n  bottom: -1px;\n  inset-inline: 10px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--nr-accent);\n}\n\n/* 页签切换 */\n.nr-pane {\n  animation: nr-pane-in 0.18s var(--nr-ease);\n}\n@keyframes nr-pane-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n/* 卡片与设置行 */\n.nr-card {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-card + .nr-card {\n  margin-top: 12px;\n}\n.nr-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 12px 15px;\n}\n.nr-row + .nr-row {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-row-main {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.nr-row-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  letter-spacing: -0.005em;\n}\n.nr-row-desc {\n  margin-top: 2px;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--nr-ink-2);\n}\n.nr-row-side {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  max-width: 100%;\n}\n.nr-section-label {\n  padding: 11px 15px 0;\n  margin: 0;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--nr-ink-2);\n}\n.nr-fonts { justify-content: space-between; flex-wrap: wrap; }\n.nr-row:has(.nr-range) > .nr-row-side { width: min(55%, 235px); }\n.nr-row:has(.nr-range) input { margin: 0; cursor: pointer; }\n\n/* 弹性开关 */\n.nr-switch {\n  position: relative;\n  width: 38px;\n  height: 22px;\n  flex: none;\n  padding: 0;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 999px;\n  background: var(--nr-bg-2);\n  cursor: pointer;\n  transition: background 0.24s var(--nr-ease), border-color 0.24s var(--nr-ease);\n}\n.nr-switch::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 999px;\n  background: var(--nr-ink-2);\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.26);\n  transition: transform 0.26s var(--nr-spring);\n}\n.nr-switch[data-on='true'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n}\n.nr-switch[data-on='true']::after {\n  background: var(--nr-bg);\n  transform: translateX(16px);\n}\n\n/* 分段控件 */\n.nr-seg {\n  display: inline-flex;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--nr-line);\n  border-radius: 10px;\n  background: var(--nr-bg-2);\n}\n.nr-seg button {\n  appearance: none;\n  border: 0;\n  background: none;\n  min-height: 28px;\n  padding: 4px 10px;\n  border-radius: 8px;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease);\n}\n.nr-seg button:hover {\n  color: var(--nr-ink);\n}\n.nr-seg button[data-on='true'] {\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);\n}\n\n/* 按钮 */\n.nr-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-height: 32px;\n  gap: 5px;\n  appearance: none;\n  padding: 5px 11px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 9px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.16s var(--nr-ease), border-color 0.16s var(--nr-ease),\n    transform 0.12s var(--nr-ease), color 0.16s var(--nr-ease);\n}\n.nr-btn:where(:hover:not(:disabled)) {\n  background: var(--nr-bg-2);\n}\n.nr-btn:active:not(:disabled) {\n  transform: scale(0.97);\n}\n.nr-btn[data-tone='primary'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n  color: var(--nr-bg);\n}\n.nr-btn[data-tone='primary']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 90%, var(--nr-bg));\n}\n.nr-btn[data-tone='ghost'] {\n  border-color: transparent;\n  background: transparent;\n  color: var(--nr-ink-2);\n}\n.nr-btn[data-tone='ghost']:hover:not(:disabled) {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-btn[data-tone='danger'] {\n  color: var(--nr-err);\n  border-color: color-mix(in srgb, var(--nr-err) 34%, transparent);\n}\n.nr-btn[data-tone='danger']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-btn[disabled] {\n  color: var(--nr-ink-2);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line);\n  opacity: 0.75;\n  cursor: default;\n}\n.nr-btn[data-tone='ghost'][disabled] { background: none; border-color: transparent; opacity: 0.45; }\n\n/* 区域多选 */\n.nr-grid {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.nr-grid[data-align='end'] {\n  justify-content: flex-end;\n}\n.nr-chip-btn {\n  appearance: none;\n  padding: 4px 10px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  cursor: pointer;\n  transition: all 0.16s var(--nr-ease);\n}\n.nr-chip-btn:hover {\n  border-color: var(--nr-line-2);\n  color: var(--nr-ink);\n}\n.nr-chip-btn[data-on='true'] {\n  border-color: color-mix(in srgb, var(--nr-accent) 45%, transparent);\n  background: color-mix(in srgb, var(--nr-accent) 9%, transparent);\n  color: var(--nr-accent);\n  font-weight: 600;\n}\n\n/* 书架与目录共用的搜索框 */\n.nr-shelf-tools, .nr-shelf-actions, .nr-chapter-tools, .nr-search, .nr-library-dir,\n.nr-book-row, .nr-book-main, .nr-book-head, .nr-book-actions, .nr-catalog-head, .nr-pages, .nr-confirm {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  gap: 8px;\n}\n.nr-shelf-tools, .nr-chapter-tools { margin-bottom: 11px; }\n.nr-search {\n  flex: 1;\n  height: 35px;\n  padding: 0 10px;\n  background: var(--nr-bg);\n  border: 1px solid var(--nr-line-2);\n  border-radius: 10px;\n  color: var(--nr-ink-2);\n}\n.nr-search:focus-within {\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 13%, transparent);\n}\n.nr-console .nr-search input {\n  color: var(--nr-ink);\n  font-size: 13px;\n  outline: 0;\n  padding: 0;\n  border: 0;\n  width: 100%;\n  background: transparent;\n}\n.nr-search input::placeholder { color: var(--nr-ink-2); }\n\n/* 书架：书目和常用动作在同一行，管理区按需展开。 */\n.nr-library { position: relative; min-height: 185px; }\n.nr-shelf-tools { flex-wrap: wrap; justify-content: space-between; gap: 9px 14px; }\n.nr-shelf-tools .nr-seg {\n  padding: 0;\n  border: 0;\n  gap: 1px;\n  background: transparent;\n}\n.nr-shelf-tools .nr-seg button { min-height: 32px; padding-inline: 9px; }\n.nr-shelf-tools .nr-seg button:hover { background: color-mix(in srgb, var(--nr-ink) 4%, transparent); }\n.nr-shelf-tools .nr-seg button[data-on='true'] {\n  background: color-mix(in srgb, var(--nr-ink) 9%, transparent);\n  box-shadow: none;\n}\n.nr-shelf-actions { justify-content: flex-end; gap: 4px; }\n.nr-shelf-actions:has(.nr-search) { flex: 1 1 322px; }\n.nr-shelf-actions .nr-search { height: 32px; gap: 6px; margin-right: 3px; }\n.nr-shelf-actions .nr-btn[data-tone='ghost'] { padding-inline: 7px; }\n.nr-shelf-actions .nr-btn[aria-expanded='true'] { color: var(--nr-ink); background: var(--nr-bg); }\n.nr-shelf-actions .nr-btn[data-tone='primary'] { gap: 3px; margin-left: 3px; padding-inline: 9px 11px; }\n.nr-shelf-management { margin-top: 12px; }\n.nr-library-dir {\n  flex-wrap: wrap;\n  padding: 5px 3px 13px;\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-library-dir bdi {\n  user-select: all;\n  flex: 1 1 225px;\n  overflow-wrap: anywhere;\n  font: 12px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;\n}\n.nr-restore {\n  display: grid;\n  gap: 5px;\n  border-top: 1px solid var(--nr-line);\n  background: var(--nr-bg-2);\n  padding: 11px 15px;\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n  scroll-margin-block: 60px 12px;\n}\n.nr-restore .nr-grid { margin-top: 5px; }\n.nr-restore:focus-visible { outline-offset: -3px; }\n\n/* 整个书架都能接文件，投放提示不占常规布局，也不截获拖放事件。 */\n.nr-first-book, .nr-drop-overlay {\n  display: grid;\n  place-content: center;\n  justify-items: center;\n  gap: 11px;\n  padding: 22px 12px;\n  border-radius: var(--nr-r);\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  text-align: center;\n}\n.nr-first-book { min-height: 165px; background: color-mix(in srgb, var(--nr-ink) 3%, transparent); }\n.nr-drop-overlay {\n  position: absolute;\n  inset: 0;\n  z-index: 1;\n  pointer-events: none;\n  border: 1px dashed var(--nr-accent);\n  background: color-mix(in srgb, var(--nr-bg) 96%, transparent);\n}\n.nr-drop-overlay strong { color: var(--nr-ink); font-size: 14px; }\n\n/* 书架 */\n.nr-books, .nr-toc {\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: thin;\n  max-height: clamp(190px, 32vh, 340px);\n}\n.nr-book {\n  padding: 14px 15px;\n  transition: background 0.16s var(--nr-ease);\n}\n.nr-book + .nr-book {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-book:hover {\n  background: color-mix(in srgb, var(--nr-ink) 2.5%, transparent);\n}\n.nr-book[data-current='true'] {\n  background: color-mix(in srgb, var(--nr-accent) 3%, transparent);\n}\n.nr-book-main {\n  flex: 1;\n  gap: 12px;\n  cursor: pointer;\n  text-align: left;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 0;\n  color: inherit;\n  font: inherit;\n}\n.nr-book-cover {\n  position: relative;\n  flex: none;\n  width: 35px;\n  height: 47px;\n  border-radius: 3px 6px 6px 3px;\n  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);\n  background: linear-gradient(125deg, color-mix(in srgb, currentColor 16%, var(--nr-bg)),\n    color-mix(in srgb, currentColor 6%, var(--nr-bg)));\n  color: var(--nr-ink-2);\n  display: flex;\n  justify-content: flex-end;\n  padding: 4px 3px;\n}\n.nr-book-cover::before {\n  content: '';\n  position: absolute;\n  inset: 0 auto 0 4px;\n  border-left: 1px solid currentColor;\n  opacity: 0.32;\n}\n.nr-book[data-current='true'] .nr-book-cover { color: var(--nr-accent); }\n.nr-book[data-current='true'] .nr-book-cover svg { fill: currentColor; }\n.nr-book-info { display: grid; gap: 5px; min-width: 0; grid-template-columns: minmax(0, 1fr); }\n.nr-book-title {\n  font-size: 13.5px;\n  font-weight: 600;\n}\n.nr-book-meta {\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-tag {\n  flex: none;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 11px;\n  font-weight: 550;\n  color: color-mix(in srgb, var(--nr-accent) 78%, var(--nr-ink));\n  background: color-mix(in srgb, var(--nr-accent) 10%, var(--nr-bg));\n}\n.nr-book-actions { flex: none; gap: 6px; }\n.nr-book-actions .nr-btn[data-tone='ghost'], .nr-pages .nr-btn { padding: 5px 7px; }\n.nr-book-actions .nr-btn[data-tone='ghost']:hover:not(:disabled) { color: var(--nr-err); }\n.nr-confirm {\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  padding: 10px 0 0;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-confirm span { flex: 1 1 175px; overflow-wrap: anywhere; }\n\n/* 目录单独滚动，范围和检索始终可见 */\n.nr-chapter-tools .nr-btn { min-height: 35px; }\n.nr-catalog {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-catalog-head {\n  min-height: 40px;\n  padding: 3px 8px 3px 15px;\n  justify-content: space-between;\n  border-bottom: 1px solid var(--nr-line);\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-pages { gap: 2px; }\n.nr-console .nr-pages select {\n  padding: 3px 6px;\n  height: 29px;\n  color: var(--nr-ink);\n  background: transparent;\n  border: 1px solid var(--nr-line);\n  border-radius: 7px;\n}\n.nr-toc { position: relative; max-height: clamp(190px, 35vh, 355px); }\n.nr-toc > button {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  width: 100%;\n  min-height: 40px;\n  padding: 7px 14px 7px 8px;\n  border: 0;\n  background: none;\n  color: var(--nr-ink);\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n.nr-toc > button:focus-visible { outline-offset: -3px; }\n.nr-toc > button:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-toc > button[aria-current] {\n  background: color-mix(in srgb, var(--nr-accent) 8%, var(--nr-bg));\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-toc-title { flex: 1; }\n.nr-toc-idx svg { color: var(--nr-accent); fill: currentColor; }\n.nr-toc-idx {\n  display: grid;\n  place-items: center;\n  width: 17px;\n  flex: none;\n}\n.nr-toc-idx:empty::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--nr-line-2); }\n\n/* 排版预览 */\n.nr-preview {\n  margin-bottom: 11px;\n  padding: 15px 16px;\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg-2);\n}\n.nr-preview-text {\n  margin: 0;\n  white-space: pre-wrap;\n  color: var(--nr-ink);\n  letter-spacing: 0.01em;\n}\n\n/* 滑杆 */\n.nr-range {\n  width: 100%;\n  accent-color: var(--nr-accent);\n}\n.nr-range-val {\n  font-size: 12px;\n  color: var(--nr-ink-2);\n  font-variant-numeric: tabular-nums;\n  min-width: 38px;\n  text-align: right;\n}\n\n/* 空态与提示 */\n.nr-empty {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  gap: 10px;\n  padding: 22px 16px;\n  text-align: center;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n}\n.nr-alert {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  overflow-wrap: anywhere;\n  white-space: pre-line;\n  margin-top: 6px;\n  padding: 9px 12px;\n  border-radius: 10px;\n  font-size: 12.5px;\n  color: var(--nr-err);\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-alert span { min-width: 0; max-height: 14vh; overflow: auto; }\n.nr-note {\n  padding: 0 2px;\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--nr-ink-2);\n}\n.nr-note code {\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 11px;\n  padding: 1px 4px;\n  border-radius: 4px;\n  background: var(--nr-bg-2);\n}\n\n/* 开关行禁用态 */\n.nr-row[data-disabled='true'] {\n  opacity: 0.45;\n  pointer-events: none;\n}\n\n/* 堆叠行（标题在上，控件在下） */\n.nr-row[data-stack='true'] {\n  display: grid;\n  gap: 9px;\n  align-items: stretch;\n}\n.nr-row-side[data-grow='true'] {\n  flex: 1;\n  min-width: 0;\n}\n\n/* 单行输入 */\n.nr-input {\n  width: 168px;\n  padding: 4px 9px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 8px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 12px;\n  transition: border-color 0.16s var(--nr-ease), box-shadow 0.16s var(--nr-ease);\n}\n.nr-input:focus {\n  outline: none;\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 16%, transparent);\n}\n\n/* 浮窗宽度和窗口宽度不同，断点以阅读器自身为准。 */\n@container reader (max-width: 535px) {\n  .nr-shelf-tools > .nr-seg { flex: 1 0 100%; max-width: 100%; }\n  .nr-shelf-tools > .nr-seg button { flex: 1; padding-inline: 7px; }\n}\n@container reader (max-width: 465px) {\n  .nr-tab { padding-inline: 9px; font-size: 13px; }\n  .nr-now, .nr-book, .nr-row { padding: 10px 11px; }\n  .nr-now-bottom, .nr-row:has(.nr-seg, .nr-input), .nr-row:has(.nr-btn) { flex-wrap: wrap; }\n  .nr-row:has(.nr-seg, .nr-input, .nr-btn) .nr-row-main { flex-basis: 132px; }\n  .nr-grid, .nr-seg { flex-wrap: wrap; }\n  .nr-nav { margin-left: auto; }\n  .nr-now-chapter { max-width: 100%; }\n  .nr-book-row { flex-wrap: wrap; }\n  .nr-book-main { flex-basis: 185px; }\n  .nr-book-actions { margin-left: auto; }\n  .nr-chapter-tools { flex-wrap: wrap; }\n  .nr-chapter-tools .nr-search { flex-basis: 155px; }\n  .nr-chapter-tools .nr-btn { flex: auto; }\n  .nr-pages { max-width: 66%; }\n}\n@container reader (max-width: 360px) {\n  .nr-tabs { width: 100%; gap: 0; }\n  .nr-tab { flex: 1; padding-inline: 4px; }\n  .nr-tab-row { flex-wrap: wrap; gap: 0; }\n  .nr-status:not(:empty) { padding: 4px 0; }\n  .nr-shelf-actions { flex-wrap: wrap; }\n  .nr-shelf-tools .nr-search, .nr-chapter-tools .nr-search { flex-basis: 100%; }\n  .nr-book-cover { display: none; }\n  .nr-book-main { flex-basis: 100%; }\n  .nr-book-actions .nr-btn { min-height: 36px; }\n}\n@media (pointer: coarse) {\n  .nr-console :is(.nr-btn, .nr-chip-btn, .nr-seg button, .nr-toc > button, .nr-search, .nr-tab, select) { min-height: 44px; }\n  .nr-switch::before { content: ''; position: absolute; inset: -11px -3px; }\n}\n";
+var console_default = "/* 设置页：细线卡片 + 弹性控件，对齐 DSH 自带的插件设置语言 */\n\n.nr-console {\n  container: reader / inline-size;\n  box-sizing: border-box;\n  width: 100%;\n  min-width: 0;\n  max-width: 664px;\n  margin: 0 auto;\n  padding: 2px 2px 12px;\n}\n.nr-console svg { flex: none; }\n.nr-console select, .nr-console input { font: inherit; color: inherit; min-width: 0; }\n.nr-console select { cursor: pointer; }\n.nr-console option { background: var(--nr-bg); color: var(--nr-ink); }\n.nr-console button:disabled, .nr-console select:disabled { cursor: default; }\n\n/* 当前在读 */\n.nr-now {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr);\n  gap: 6px;\n  padding: 11px 15px 13px;\n  margin-bottom: 7px;\n  border: 1px solid color-mix(in srgb, var(--nr-accent) 12%, var(--nr-line));\n  border-radius: var(--nr-r);\n  background: color-mix(in srgb, var(--nr-accent) 4%, var(--nr-bg));\n}\n.nr-now-top, .nr-now-bottom, .nr-pick, .nr-nav, .nr-now-chapter {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n.nr-now-top, .nr-now-bottom { justify-content: space-between; }\n.nr-pick {\n  position: relative;\n  color: var(--nr-accent);\n  cursor: pointer;\n  border-radius: 6px;\n  padding-right: 6px;\n}\n.nr-pick > b {\n  min-width: 0;\n  color: var(--nr-ink);\n  font-size: 16px;\n  line-height: 1.45;\n  font-weight: 650;\n  padding: 3px 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n/* 换书文字与标题使用同一个原生选择框的点击区域。 */\n.nr-console .nr-pick select {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  opacity: 0;\n}\n.nr-pick:focus-within { outline: 2px solid var(--nr-accent); outline-offset: 2px; }\n.nr-pick > span {\n  display: flex;\n  align-items: center;\n  gap: 2px;\n  font-size: 12px;\n  font-weight: 500;\n  white-space: nowrap;\n}\n.nr-pick:hover { background: color-mix(in srgb, var(--nr-accent) 7%, transparent); }\n.nr-now-chapter {\n  background: none;\n  border: 0;\n  padding: 4px 0;\n  font-size: 13px;\n  cursor: pointer;\n  color: var(--nr-ink-2);\n}\n.nr-now-chapter:hover { color: var(--nr-accent); }\n.nr-now-chapter span, .nr-toc-title, .nr-status, .nr-book-title, .nr-book-progress-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.nr-now-meta {\n  font-size: 16px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n.nr-nav { flex: none; gap: 6px; }\n.nr-nav .nr-btn { padding: 4px 8px; gap: 3px; }\n\n/* 进度条：类名避开阅读块的抬头条 */\n.nr-meter {\n  height: 4px;\n  margin-top: 3px;\n  border-radius: 3px;\n  background: color-mix(in srgb, var(--nr-ink) 10%, transparent);\n  overflow: hidden;\n}\n.nr-meter > i {\n  display: block;\n  height: 100%;\n  border-radius: 3px;\n  background: var(--nr-accent);\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 长设置页在底部操作时，状态和重试按钮也留在视口里。 */\n.nr-feedback {\n  position: sticky;\n  top: 0;\n  z-index: 2;\n  background: var(--nr-bg);\n  margin-bottom: 13px;\n}\n.nr-feedback:empty { display: none; }\n.nr-console [role='tabpanel'] :focus-visible { scroll-margin-block-start: 58px; }\n.nr-feedback:has(.nr-alert) + [role='tabpanel'] :focus-visible { scroll-margin-block-start: 125px; }\n\n/* 指示条由选中项自身定位，侧栏缩放和语言切换时无需重新测量。 */\n.nr-tab-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  border-bottom: 1px solid var(--nr-line);\n}\n.nr-status { color: var(--nr-ink-2); font-size: 12px; }\n.nr-tabs { display: flex; align-items: stretch; gap: 3px; }\n.nr-tab {\n  position: relative;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 10px 13px;\n  min-height: 42px;\n  font-size: 14px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  border-radius: 9px 9px 0 0;\n  transition: color 0.18s var(--nr-ease), background 0.18s var(--nr-ease);\n}\n.nr-tab:hover {\n  color: var(--nr-ink);\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-tab[aria-selected='true'] {\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-tab[aria-selected='true']::after {\n  content: '';\n  position: absolute;\n  bottom: -1px;\n  inset-inline: 10px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--nr-accent);\n}\n\n/* 页签切换 */\n.nr-pane {\n  animation: nr-pane-in 0.18s var(--nr-ease);\n}\n@keyframes nr-pane-in {\n  from {\n    opacity: 0;\n    transform: translateY(4px);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n/* 卡片与设置行 */\n.nr-card {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-card + .nr-card {\n  margin-top: 12px;\n}\n.nr-row {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  padding: 12px 15px;\n}\n.nr-row + .nr-row {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-row-main {\n  flex: 1;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.nr-row-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  letter-spacing: -0.005em;\n}\n.nr-row-desc {\n  margin-top: 2px;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--nr-ink-2);\n}\n.nr-row-side {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  max-width: 100%;\n}\n.nr-section-label {\n  padding: 11px 15px 0;\n  margin: 0;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--nr-ink-2);\n}\n.nr-fonts { justify-content: space-between; flex-wrap: wrap; }\n.nr-row:has(.nr-stepper) > .nr-row-side { width: min(62%, 290px); }\n.nr-row:has(.nr-range) input { margin: 0; cursor: pointer; }\n\n/* 弹性开关 */\n.nr-switch {\n  position: relative;\n  width: 38px;\n  height: 22px;\n  flex: none;\n  padding: 0;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 999px;\n  background: var(--nr-bg-2);\n  cursor: pointer;\n  transition: background 0.24s var(--nr-ease), border-color 0.24s var(--nr-ease);\n}\n.nr-switch::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 999px;\n  background: var(--nr-ink-2);\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.26);\n  transition: transform 0.26s var(--nr-spring);\n}\n.nr-switch[data-on='true'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n}\n.nr-switch[data-on='true']::after {\n  background: var(--nr-bg);\n  transform: translateX(16px);\n}\n\n/* 分段控件 */\n.nr-seg {\n  display: inline-flex;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--nr-line);\n  border-radius: 10px;\n  background: var(--nr-bg-2);\n}\n.nr-seg button {\n  appearance: none;\n  border: 0;\n  background: none;\n  min-height: 28px;\n  padding: 4px 10px;\n  border-radius: 8px;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease);\n}\n.nr-seg button:hover {\n  color: var(--nr-ink);\n}\n.nr-seg button[data-on='true'] {\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);\n}\n\n/* 按钮 */\n.nr-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-height: 32px;\n  gap: 5px;\n  appearance: none;\n  padding: 5px 11px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 9px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-size: 12.5px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.16s var(--nr-ease), border-color 0.16s var(--nr-ease),\n    transform 0.12s var(--nr-ease), color 0.16s var(--nr-ease);\n}\n.nr-btn:where(:hover:not(:disabled)) {\n  background: var(--nr-bg-2);\n}\n.nr-btn:active:not(:disabled) {\n  transform: scale(0.97);\n}\n.nr-btn[data-tone='primary'] {\n  background: var(--nr-ink);\n  border-color: transparent;\n  color: var(--nr-bg);\n}\n.nr-btn[data-tone='primary']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 90%, var(--nr-bg));\n}\n.nr-btn[data-tone='ghost'] {\n  border-color: transparent;\n  background: transparent;\n  color: var(--nr-ink-2);\n}\n.nr-btn[data-tone='ghost']:hover:not(:disabled) {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-btn[data-tone='danger'] {\n  color: var(--nr-err);\n  border-color: color-mix(in srgb, var(--nr-err) 34%, transparent);\n}\n.nr-btn[data-tone='danger']:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-btn[disabled] {\n  color: var(--nr-ink-2);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line);\n  opacity: 0.75;\n  cursor: default;\n}\n.nr-btn[data-tone='ghost'][disabled] { background: none; border-color: transparent; opacity: 0.45; }\n\n/* 键帽 */\n.nr-kbd-hint {\n  display: inline-flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.nr-kbd-combo {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  color: var(--nr-ink-2);\n  font-size: 11px;\n}\n.nr-kbd {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 20px;\n  height: 19px;\n  padding: 0 5px;\n  border: 1px solid var(--nr-line-2);\n  border-bottom-width: 2px;\n  border-radius: 5px;\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n  font-family: var(--nr-font-code);\n  font-size: 10.5px;\n  font-weight: 500;\n  line-height: 1;\n}\n\n/* 区域多选与快捷芯片 */\n.nr-grid {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.nr-grid[data-align='end'] {\n  justify-content: flex-end;\n}\n.nr-chip-btn {\n  appearance: none;\n  padding: 4px 10px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  cursor: pointer;\n  transition: border-color 0.16s var(--nr-ease), background 0.16s var(--nr-ease), color 0.16s var(--nr-ease);\n}\n.nr-chip-btn:hover {\n  border-color: var(--nr-line-2);\n  color: var(--nr-ink);\n}\n.nr-chip-btn[data-on='true'] {\n  border-color: color-mix(in srgb, var(--nr-accent) 45%, transparent);\n  background: color-mix(in srgb, var(--nr-accent) 9%, transparent);\n  color: var(--nr-accent);\n  font-weight: 600;\n}\n\n/* 隐蔽页迷你抬头预览 */\n.nr-disguise-preview {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 10px 15px 12px;\n  border-top: 1px solid var(--nr-line);\n  background: color-mix(in srgb, var(--nr-ink) 1.5%, var(--nr-bg));\n}\n.nr-disguise-tag {\n  flex: none;\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n}\n.nr-disguise-bar {\n  flex: 1;\n  min-width: 0;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  height: 30px;\n  padding: 0 10px;\n  border: 1px solid var(--nr-line);\n  border-radius: 8px;\n  background: var(--nr-bg);\n  user-select: none;\n}\n.nr-disguise-preview[data-disguise='log'] .nr-disguise-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-disguise-preview[data-disguise='bare'] .nr-disguise-bar {\n  border-style: dashed;\n  background: transparent;\n  justify-content: center;\n}\n.nr-disguise-bare {\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n}\n\n/* 书架与目录共用的搜索框 */\n.nr-shelf-tools, .nr-shelf-actions, .nr-chapter-tools, .nr-search, .nr-library-dir,\n.nr-book-row, .nr-book-main, .nr-book-head, .nr-book-actions, .nr-catalog-head, .nr-pages, .nr-confirm {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  gap: 8px;\n}\n.nr-shelf-tools, .nr-chapter-tools { margin-bottom: 11px; }\n.nr-search {\n  flex: 1;\n  height: 35px;\n  padding: 0 10px;\n  background: var(--nr-bg);\n  border: 1px solid var(--nr-line-2);\n  border-radius: 10px;\n  color: var(--nr-ink-2);\n}\n.nr-search:focus-within {\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 13%, transparent);\n}\n.nr-console .nr-search input {\n  color: var(--nr-ink);\n  font-size: 13px;\n  outline: 0;\n  padding: 0;\n  border: 0;\n  width: 100%;\n  background: transparent;\n}\n.nr-search input::placeholder { color: var(--nr-ink-2); }\n\n/* 书架：书目和常用动作在同一行，管理区按需展开。 */\n.nr-library { position: relative; min-height: 185px; }\n.nr-shelf-tools { flex-wrap: wrap; justify-content: space-between; gap: 9px 14px; }\n.nr-shelf-tools .nr-seg {\n  padding: 0;\n  border: 0;\n  gap: 1px;\n  background: transparent;\n}\n.nr-shelf-tools .nr-seg button { min-height: 32px; padding-inline: 9px; }\n.nr-shelf-tools .nr-seg button:hover { background: color-mix(in srgb, var(--nr-ink) 4%, transparent); }\n.nr-shelf-tools .nr-seg button[data-on='true'] {\n  background: color-mix(in srgb, var(--nr-ink) 9%, transparent);\n  box-shadow: none;\n}\n.nr-shelf-actions { justify-content: flex-end; gap: 4px; }\n.nr-shelf-actions:has(.nr-search) { flex: 1 1 322px; }\n.nr-shelf-actions .nr-search { height: 32px; gap: 6px; margin-right: 3px; }\n.nr-shelf-actions .nr-btn[data-tone='ghost'] { padding-inline: 7px; }\n.nr-shelf-actions .nr-btn[aria-expanded='true'] { color: var(--nr-ink); background: var(--nr-bg); }\n.nr-shelf-actions .nr-btn[data-tone='primary'] { gap: 3px; margin-left: 3px; padding-inline: 9px 11px; }\n.nr-shelf-management { margin-top: 12px; }\n.nr-library-dir {\n  flex-wrap: wrap;\n  padding: 5px 3px 13px;\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-library-dir bdi {\n  user-select: all;\n  flex: 1 1 225px;\n  overflow-wrap: anywhere;\n  font-family: var(--nr-font-code);\n  font-size: 12px;\n  line-height: 1.5;\n}\n.nr-restore {\n  display: grid;\n  gap: 5px;\n  border-top: 1px solid var(--nr-line);\n  background: var(--nr-bg-2);\n  padding: 11px 15px;\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n  scroll-margin-block: 60px 12px;\n}\n.nr-restore .nr-grid { margin-top: 5px; }\n.nr-restore:focus-visible { outline-offset: -3px; }\n\n/* 整个书架都能接文件，投放提示不占常规布局，也不截获拖放事件。 */\n.nr-first-book, .nr-drop-overlay {\n  display: grid;\n  place-content: center;\n  justify-items: center;\n  gap: 11px;\n  padding: 22px 12px;\n  border-radius: var(--nr-r);\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  text-align: center;\n}\n.nr-first-book { min-height: 165px; background: color-mix(in srgb, var(--nr-ink) 3%, transparent); }\n.nr-drop-overlay {\n  position: absolute;\n  inset: 0;\n  z-index: 1;\n  pointer-events: none;\n  border: 1px dashed var(--nr-accent);\n  background: color-mix(in srgb, var(--nr-bg) 96%, transparent);\n}\n.nr-drop-overlay strong { color: var(--nr-ink); font-size: 14px; }\n\n/* 书架 */\n.nr-books, .nr-toc {\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: thin;\n  max-height: clamp(190px, 32vh, 340px);\n}\n.nr-book {\n  padding: 13px 15px;\n  transition: background 0.16s var(--nr-ease);\n}\n.nr-book + .nr-book {\n  border-top: 1px solid var(--nr-line);\n}\n.nr-book:hover {\n  background: color-mix(in srgb, var(--nr-ink) 2.5%, transparent);\n}\n.nr-book[data-current='true'] {\n  background: color-mix(in srgb, var(--nr-accent) 3.5%, transparent);\n}\n.nr-book-main {\n  flex: 1;\n  gap: 12px;\n  cursor: pointer;\n  text-align: left;\n  appearance: none;\n  border: 0;\n  background: none;\n  padding: 0;\n  color: inherit;\n  font: inherit;\n}\n.nr-book-cover {\n  position: relative;\n  flex: none;\n  width: 35px;\n  height: 47px;\n  border-radius: 3px 6px 6px 3px;\n  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);\n  background: linear-gradient(125deg, color-mix(in srgb, currentColor 16%, var(--nr-bg)),\n    color-mix(in srgb, currentColor 6%, var(--nr-bg)));\n  color: var(--nr-ink-2);\n  display: flex;\n  justify-content: flex-end;\n  padding: 4px 3px;\n}\n.nr-book-cover::before {\n  content: '';\n  position: absolute;\n  inset: 0 auto 0 4px;\n  border-left: 1px solid currentColor;\n  opacity: 0.32;\n}\n.nr-book[data-current='true'] .nr-book-cover { color: var(--nr-accent); }\n.nr-book[data-current='true'] .nr-book-cover svg { fill: currentColor; }\n.nr-book-info { display: grid; gap: 4px; min-width: 0; grid-template-columns: minmax(0, 1fr); }\n.nr-book-title {\n  font-size: 13.5px;\n  font-weight: 600;\n}\n.nr-book-meta {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  min-width: 0;\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-ext-badge {\n  flex: none;\n  padding: 1px 5px;\n  border: 1px solid var(--nr-line);\n  border-radius: 4px;\n  background: var(--nr-bg-2);\n  color: var(--nr-ink-2);\n  font-family: var(--nr-font-code);\n  font-size: 9.5px;\n  font-weight: 600;\n  line-height: 1.3;\n  letter-spacing: 0.03em;\n}\n.nr-book-meter {\n  display: block;\n  width: 100%;\n  max-width: 200px;\n  height: 2px;\n  margin-top: 2px;\n  border-radius: 2px;\n  background: color-mix(in srgb, var(--nr-ink) 9%, transparent);\n  overflow: hidden;\n}\n.nr-book-meter > i {\n  display: block;\n  height: 100%;\n  border-radius: 2px;\n  background: var(--nr-accent);\n  transition: width 0.35s var(--nr-ease);\n}\n.nr-book-meter[data-done='true'] > i {\n  background: var(--nr-ok);\n}\n.nr-tag {\n  flex: none;\n  padding: 1px 6px;\n  border-radius: 5px;\n  font-size: 11px;\n  font-weight: 550;\n  color: color-mix(in srgb, var(--nr-accent) 78%, var(--nr-ink));\n  background: color-mix(in srgb, var(--nr-accent) 10%, var(--nr-bg));\n}\n.nr-book-actions { flex: none; gap: 6px; }\n.nr-book-actions .nr-btn[data-tone='ghost'], .nr-pages .nr-btn { padding: 5px 7px; }\n.nr-book-actions .nr-btn[data-tone='ghost']:hover:not(:disabled) { color: var(--nr-err); }\n.nr-confirm {\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  margin-top: 10px;\n  padding: 9px 11px;\n  border-left: 3px solid var(--nr-err);\n  border-radius: 0 8px 8px 0;\n  background: color-mix(in srgb, var(--nr-err) 6%, var(--nr-bg));\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-confirm span { flex: 1 1 175px; overflow-wrap: anywhere; }\n\n/* 目录单独滚动，范围和检索始终可见 */\n.nr-chapter-tools .nr-btn { min-height: 35px; }\n.nr-catalog {\n  border: 1px solid var(--nr-line);\n  border-radius: var(--nr-r);\n  background: var(--nr-bg);\n  overflow: hidden;\n}\n.nr-catalog-head {\n  min-height: 40px;\n  padding: 4px 8px 4px 15px;\n  justify-content: space-between;\n  border-bottom: 1px solid var(--nr-line);\n  background: color-mix(in srgb, var(--nr-ink) 2.5%, var(--nr-bg));\n  font-size: 12px;\n  color: var(--nr-ink-2);\n}\n.nr-pages { gap: 2px; }\n.nr-console .nr-pages select {\n  padding: 3px 6px;\n  height: 29px;\n  color: var(--nr-ink);\n  background: var(--nr-bg);\n  border: 1px solid var(--nr-line);\n  border-radius: 7px;\n}\n.nr-toc { position: relative; max-height: clamp(190px, 35vh, 355px); }\n.nr-toc > button {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  min-height: 39px;\n  padding: 7px 14px 7px 10px;\n  border: 0;\n  background: none;\n  color: var(--nr-ink);\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease);\n}\n.nr-toc > button:focus-visible { outline-offset: -3px; }\n.nr-toc > button:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--nr-ink) 4%, transparent);\n}\n.nr-toc > button[aria-current] {\n  background: color-mix(in srgb, var(--nr-accent) 8%, var(--nr-bg));\n  box-shadow: inset 2px 0 0 var(--nr-accent);\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-toc-title { flex: 1; }\n.nr-toc-idx {\n  display: grid;\n  place-items: center;\n  min-width: 26px;\n  flex: none;\n  font-family: var(--nr-font-code);\n  font-size: 11px;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n}\n.nr-toc > button[aria-current] .nr-toc-idx {\n  opacity: 1;\n  color: var(--nr-accent);\n}\n.nr-toc-idx svg { color: var(--nr-accent); fill: currentColor; }\n\n/* 排版页：顶部仿真阅读块预览 */\n.nr-preview-wrap {\n  margin-bottom: 10px;\n}\n.nr-preview-head {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  margin-bottom: 6px;\n}\n.nr-preview-themes {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 2px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: var(--nr-bg-2);\n}\n.nr-theme-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 3px;\n  appearance: none;\n  border: 0;\n  background: transparent;\n  padding: 3px 9px;\n  border-radius: 999px;\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.15s var(--nr-ease), color 0.15s var(--nr-ease);\n}\n.nr-theme-pill:hover {\n  color: var(--nr-ink);\n}\n.nr-theme-pill[data-on='true'] {\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-weight: 600;\n  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.1);\n}\n\n.nr-preview-card {\n  border: 1px solid var(--nr-line);\n  border-radius: 12px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  overflow: hidden;\n  transition: background 0.2s var(--nr-ease), border-color 0.2s var(--nr-ease);\n}\n/* 局部亮/暗预览令牌，不影响全局主题 */\n.nr-preview-card[data-preview-theme='light'] {\n  --nr-bg: #ffffff;\n  --nr-bg-2: #f5f6f8;\n  --nr-ink: #1b1d21;\n  --nr-ink-2: #6b7280;\n  --nr-line: #e6e8ec;\n  --nr-line-2: #d5d9e0;\n  --nr-accent: #2f6fed;\n}\n.nr-preview-card[data-preview-theme='dark'] {\n  --nr-bg: #16181d;\n  --nr-bg-2: #1f2229;\n  --nr-ink: #e8eaed;\n  --nr-ink-2: #9aa0aa;\n  --nr-line: #2a2e37;\n  --nr-line-2: #3a404c;\n  --nr-accent: #6aa1ff;\n}\n.nr-preview-card[data-preview-theme][data-ink='standard'] {\n  --nr-text-ink: var(--nr-ink);\n}\n.nr-preview-card[data-preview-theme][data-ink='soft'] {\n  --nr-text-ink: color-mix(in srgb, var(--nr-ink) 88%, var(--nr-bg));\n}\n.nr-preview-card[data-preview-theme][data-ink='muted'] {\n  --nr-text-ink: color-mix(in srgb, var(--nr-ink) 74%, var(--nr-bg));\n}\n.nr-preview-card[data-disguise='bare'] {\n  border-color: color-mix(in srgb, var(--nr-line) 75%, transparent);\n}\n.nr-preview-bar {\n  position: relative;\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  height: 32px;\n  padding: 0 11px;\n  border-bottom: 1px solid var(--nr-line);\n  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg));\n  user-select: none;\n}\n.nr-preview-card[data-disguise='log'] .nr-preview-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-preview-mark {\n  display: grid;\n  place-items: center;\n  flex: none;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n}\n.nr-preview-label {\n  display: flex;\n  align-items: baseline;\n  gap: 5px;\n  min-width: 0;\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--nr-ink);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.nr-preview-mono {\n  font-family: var(--nr-font-code);\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n}\n.nr-preview-sep {\n  color: var(--nr-ink-2);\n  opacity: 0.45;\n}\n.nr-preview-chapter {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-size: 11px;\n  font-weight: 400;\n  color: var(--nr-ink-2);\n}\n.nr-preview-count {\n  margin-left: auto;\n  flex: none;\n  font-size: 10.5px;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n}\n.nr-preview-progress {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);\n  overflow: hidden;\n}\n.nr-preview-progress > i {\n  display: block;\n  height: 100%;\n  background: var(--nr-accent);\n  opacity: 0.72;\n}\n.nr-preview-card[data-disguise='log'] .nr-preview-progress > i {\n  background: var(--nr-ink-2);\n  opacity: 0.28;\n}\n.nr-preview-body {\n  padding: 15px 18px;\n}\n.nr-preview-text {\n  margin: 0;\n  white-space: pre-wrap;\n  word-break: break-word;\n  color: var(--nr-text-ink, var(--nr-ink));\n  text-rendering: optimizeLegibility;\n}\n\n/* 快捷方案条 */\n.nr-preset-strip {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n.nr-preset-group {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n.nr-preset-btn {\n  appearance: none;\n  min-height: 30px;\n  padding: 4px 12px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: var(--nr-bg);\n  color: var(--nr-ink-2);\n  font-size: 12px;\n  font-weight: 500;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: border-color 0.16s var(--nr-ease), background 0.16s var(--nr-ease), color 0.16s var(--nr-ease);\n}\n.nr-preset-btn:hover {\n  border-color: var(--nr-line-2);\n  color: var(--nr-ink);\n}\n.nr-preset-btn[data-on='true'] {\n  border-color: var(--nr-accent);\n  background: color-mix(in srgb, var(--nr-accent) 9%, var(--nr-bg));\n  color: var(--nr-accent);\n  font-weight: 600;\n}\n.nr-reset-btn {\n  min-height: 30px;\n  padding: 4px 9px;\n  font-size: 12px;\n}\n\n/* 分组字样卡片网格 */\n.nr-font-groups {\n  display: grid;\n  gap: 13px;\n  padding: 10px 15px 15px;\n}\n.nr-font-group {\n  display: grid;\n  gap: 7px;\n  min-width: 0;\n}\n.nr-font-group-title {\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--nr-ink-2);\n  letter-spacing: 0.02em;\n}\n.nr-font-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));\n  gap: 7px;\n  min-width: 0;\n}\n.nr-font-grid[data-group='host'],\n.nr-font-grid[data-group='other'] {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}\n.nr-font-grid[data-group='sans'] {\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n}\n.nr-font-grid[data-group='serif'] {\n  grid-template-columns: repeat(5, minmax(0, 1fr));\n}\n.nr-font-card {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 4px;\n  min-width: 0;\n  min-height: 68px;\n  padding: 11px 8px 9px;\n  appearance: none;\n  border: 1px solid var(--nr-line);\n  border-radius: 10px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  cursor: pointer;\n  text-align: center;\n  transition: border-color 0.16s var(--nr-ease), background 0.16s var(--nr-ease), box-shadow 0.16s var(--nr-ease);\n}\n.nr-font-card:hover {\n  border-color: var(--nr-line-2);\n  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg));\n}\n.nr-font-card[data-on='true'] {\n  border-color: var(--nr-accent);\n  background: color-mix(in srgb, var(--nr-accent) 7%, var(--nr-bg));\n  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nr-accent) 18%, transparent);\n}\n.nr-font-sample {\n  font-size: 19px;\n  line-height: 1.3;\n  font-weight: 500;\n  color: var(--nr-ink);\n  white-space: nowrap;\n}\n.nr-font-name {\n  max-width: 100%;\n  font-family: var(--nr-font-ui);\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n.nr-font-card[data-on='true'] .nr-font-name {\n  color: var(--nr-ink);\n  font-weight: 600;\n}\n.nr-font-check {\n  position: absolute;\n  top: 6px;\n  right: 6px;\n  display: grid;\n  place-items: center;\n  width: 14px;\n  height: 14px;\n  color: var(--nr-accent);\n}\n.nr-font-badge {\n  position: absolute;\n  top: 6px;\n  left: 7px;\n  padding: 1px 5px;\n  border-radius: 4px;\n  background: color-mix(in srgb, var(--nr-accent) 12%, var(--nr-bg));\n  color: var(--nr-accent);\n  font-family: var(--nr-font-ui);\n  font-size: 9.5px;\n  font-weight: 600;\n  line-height: 1.35;\n}\n\n/* 自定义字体展开区 */\n.nr-custom-font {\n  border-top: 1px solid var(--nr-line);\n  background: color-mix(in srgb, var(--nr-ink) 1.5%, var(--nr-bg));\n}\n.nr-font-probe {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin: -4px 15px 10px;\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n}\n.nr-probe-dot {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--nr-warn);\n}\n.nr-font-probe[data-ok='true'] {\n  color: var(--nr-ok);\n}\n.nr-font-probe[data-ok='true'] .nr-probe-dot {\n  background: var(--nr-ok);\n}\n.nr-font-suggestions {\n  display: grid;\n  gap: 7px;\n  padding: 0 15px 13px;\n}\n.nr-font-sug-label {\n  font-size: 11px;\n  color: var(--nr-ink-2);\n}\n\n/* 滑杆与步进器 */\n.nr-stepper {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n  flex: 1;\n  min-width: 0;\n}\n.nr-step-btn {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 24px;\n  height: 24px;\n  padding: 0;\n  appearance: none;\n  border: 1px solid var(--nr-line);\n  border-radius: 7px;\n  background: var(--nr-bg);\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease), border-color 0.14s var(--nr-ease), color 0.14s var(--nr-ease);\n}\n.nr-step-btn:hover:not(:disabled) {\n  border-color: var(--nr-line-2);\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-step-btn:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n.nr-range {\n  -webkit-appearance: none;\n  appearance: none;\n  flex: 1;\n  width: 100%;\n  min-width: 56px;\n  height: 4px;\n  border-radius: 999px;\n  background: linear-gradient(\n    to right,\n    var(--nr-accent) 0%,\n    var(--nr-accent) var(--nr-range-p, 50%),\n    color-mix(in srgb, var(--nr-ink) 12%, transparent) var(--nr-range-p, 50%),\n    color-mix(in srgb, var(--nr-ink) 12%, transparent) 100%\n  );\n  outline: none;\n}\n.nr-range::-webkit-slider-thumb {\n  -webkit-appearance: none;\n  appearance: none;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  border: 2px solid var(--nr-accent);\n  background: var(--nr-bg);\n  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.2);\n  cursor: pointer;\n  transition: transform 0.14s var(--nr-ease), box-shadow 0.14s var(--nr-ease);\n}\n.nr-range::-webkit-slider-thumb:hover {\n  transform: scale(1.12);\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nr-accent) 16%, transparent);\n}\n.nr-range::-moz-range-thumb {\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  border: 2px solid var(--nr-accent);\n  background: var(--nr-bg);\n  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.2);\n  cursor: pointer;\n}\n.nr-range:focus-visible::-webkit-slider-thumb {\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--nr-accent) 26%, transparent);\n}\n.nr-range-val {\n  flex: none;\n  min-width: 48px;\n  text-align: right;\n  font-size: 12px;\n  color: var(--nr-ink-2);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  cursor: pointer;\n}\n.nr-range-val[data-modified='true'] {\n  color: var(--nr-ink);\n  font-weight: 500;\n}\n\n/* 空态与提示 */\n.nr-empty {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  gap: 10px;\n  padding: 22px 16px;\n  text-align: center;\n  font-size: 12.5px;\n  color: var(--nr-ink-2);\n}\n.nr-alert {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  overflow-wrap: anywhere;\n  white-space: pre-line;\n  margin-top: 6px;\n  padding: 9px 12px;\n  border-radius: 10px;\n  font-size: 12.5px;\n  color: var(--nr-err);\n  background: color-mix(in srgb, var(--nr-err) 8%, transparent);\n}\n.nr-alert span { min-width: 0; max-height: 14vh; overflow: auto; }\n.nr-note {\n  padding: 0 2px;\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--nr-ink-2);\n}\n.nr-note code {\n  font-family: var(--nr-font-code);\n  font-size: 11px;\n  padding: 1px 4px;\n  border-radius: 4px;\n  background: var(--nr-bg-2);\n}\n\n/* 开关行禁用态 */\n.nr-row[data-disabled='true'] {\n  opacity: 0.45;\n  pointer-events: none;\n}\n\n/* 堆叠行（标题在上，控件在下） */\n.nr-row[data-stack='true'] {\n  display: grid;\n  gap: 9px;\n  align-items: stretch;\n}\n.nr-row-side[data-grow='true'] {\n  flex: 1;\n  min-width: 0;\n}\n\n/* 单行输入 */\n.nr-input {\n  width: 168px;\n  padding: 4px 9px;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 8px;\n  background: var(--nr-bg);\n  color: var(--nr-ink);\n  font-family: var(--nr-font-code);\n  font-size: 12px;\n  transition: border-color 0.16s var(--nr-ease), box-shadow 0.16s var(--nr-ease);\n}\n.nr-input:focus {\n  outline: none;\n  border-color: var(--nr-accent);\n  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nr-accent) 16%, transparent);\n}\n\n/* 浮窗宽度和窗口宽度不同，断点以阅读器自身为准。 */\n@container reader (max-width: 535px) {\n  .nr-shelf-tools > .nr-seg { flex: 1 0 100%; max-width: 100%; }\n  .nr-shelf-tools > .nr-seg button { flex: 1; padding-inline: 7px; }\n  .nr-font-grid[data-group='serif'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }\n}\n@container reader (max-width: 460px) {\n  .nr-font-grid[data-group='sans'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n}\n@container reader (max-width: 420px) {\n  .nr-tab { padding-inline: 9px; font-size: 13px; }\n  .nr-now, .nr-book, .nr-row { padding: 10px 11px; }\n  .nr-font-groups { padding: 10px 11px 12px; }\n  .nr-font-grid,\n  .nr-font-grid[data-group='serif'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .nr-now-bottom, .nr-row:has(.nr-seg, .nr-input, .nr-stepper), .nr-row:has(.nr-btn) { flex-wrap: wrap; }\n  .nr-row:has(.nr-seg, .nr-input, .nr-btn) .nr-row-main { flex-basis: 132px; }\n  .nr-row:has(.nr-stepper) > .nr-row-side { width: 100%; }\n  .nr-grid, .nr-seg { flex-wrap: wrap; }\n  .nr-nav { margin-left: auto; }\n  .nr-now-chapter { max-width: 100%; }\n  .nr-book-row { flex-wrap: wrap; }\n  .nr-book-main { flex-basis: 185px; }\n  .nr-book-actions { margin-left: auto; }\n  .nr-chapter-tools { flex-wrap: wrap; }\n  .nr-chapter-tools .nr-search { flex-basis: 155px; }\n  .nr-chapter-tools .nr-btn { flex: auto; }\n  .nr-pages { max-width: 66%; }\n  .nr-disguise-preview { padding: 10px 11px; }\n}\n@container reader (max-width: 360px) {\n  .nr-tabs { width: 100%; gap: 0; }\n  .nr-tab { flex: 1; padding-inline: 4px; }\n  .nr-tab-row { flex-wrap: wrap; gap: 0; }\n  .nr-status:not(:empty) { padding: 4px 0; }\n  .nr-shelf-actions { flex-wrap: wrap; }\n  .nr-shelf-tools .nr-search, .nr-chapter-tools .nr-search { flex-basis: 100%; }\n  .nr-book-cover { display: none; }\n  .nr-book-main { flex-basis: 100%; }\n  .nr-book-actions .nr-btn { min-height: 36px; }\n  .nr-font-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .nr-input { width: 100%; }\n  .nr-preview-body { padding: 12px 13px; }\n}\n@media (pointer: coarse) {\n  .nr-console :is(.nr-btn, .nr-chip-btn, .nr-seg button, .nr-toc > button, .nr-search, .nr-tab, .nr-preset-btn, select) { min-height: 44px; }\n  .nr-step-btn { width: 34px; height: 34px; }\n  .nr-switch::before { content: ''; position: absolute; inset: -11px -3px; }\n}\n@media (prefers-reduced-motion: reduce) {\n  .nr-console *, .nr-console *::before, .nr-console *::after {\n    animation-duration: 0.01ms !important;\n    transition-duration: 0.01ms !important;\n  }\n}\n";
 
 // src/client/styles/stealth.css
-var stealth_default = "/* 翻页只替换可见栏，正文长短不参与外框和操作区的尺寸计算。 */\n\n.nr-block {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  container-type: inline-size;\n  margin: 8px 0 4px;\n  border: 1px solid var(--nr-line);\n  border-radius: 12px;\n  background: var(--nr-bg);\n  overflow: visible;\n  font-family: var(--nr-font, Georgia, 'Songti SC', 'Noto Serif CJK SC', serif);\n  animation: nr-block-in 0.26s var(--nr-ease);\n}\n\n@keyframes nr-block-in {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n.nr-block[data-hidden='true'] {\n  display: none;\n}\n\n/* 老板键：整页瞬隐，原生内容不动 */\nhtml.nr-boss-hide .nr-block,\nhtml.nr-boss-hide .nr-pill,\nhtml.nr-boss-hide .nr-panel,\nhtml.nr-boss-hide .nr-console {\n  display: none !important;\n}\n\n/* 三种模式复用同一组按钮，无头模式放在正文下方，隐藏时仍占位。 */\n.nr-bar {\n  position: relative;\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 38px;\n  padding: 0 6px 0 11px;\n  background: var(--nr-bg);\n  border-bottom: 1px solid var(--nr-line);\n  border-radius: 11px 11px 0 0;\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  user-select: none;\n}\n\n.nr-block[data-disguise='bare'] .nr-bar {\n  order: 1;\n  justify-content: flex-end;\n  border: 0;\n  background: transparent;\n  padding: 0 8px 4px;\n  opacity: 0;\n  transition: opacity 0.14s var(--nr-ease);\n}\n.nr-block[data-disguise='bare'] :is(.nr-mark, .nr-label, .nr-count, .nr-bar-progress) {\n  display: none;\n}\n.nr-block[data-disguise='bare']:is(:hover, :focus-visible, :has(:focus-visible)) .nr-bar,\n.nr-block[data-disguise='bare'] .nr-bar:has(.nr-toast[data-show='true']) {\n  opacity: 1;\n}\n\n.nr-mark {\n  flex: none;\n  width: 12px;\n  height: 12px;\n  color: var(--nr-ink-2);\n  opacity: 0.75;\n}\n.nr-mark svg {\n  display: block;\n  width: 12px;\n  height: 12px;\n}\n\n.nr-label {\n  min-width: 0;\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  color: var(--nr-ink);\n  font-size: 11.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n  white-space: nowrap;\n  overflow: hidden;\n}\n.nr-label .nr-chapter {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-weight: 400;\n  color: var(--nr-ink-2);\n}\n.nr-label .nr-sep {\n  color: var(--nr-ink-2);\n  opacity: 0.6;\n}\n\n.nr-block[data-disguise='log'] .nr-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-block[data-disguise='log'] .nr-label {\n  font-family: ui-monospace, 'SF Mono', Menlo, monospace;\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  letter-spacing: 0;\n}\n.nr-block[data-disguise='log'] .nr-chapter {\n  font-family: inherit;\n}\n.nr-block[data-disguise='log'] .nr-bar-progress > i {\n  background: var(--nr-ink-2);\n  opacity: 0;\n  transition: width 0.45s var(--nr-ease), opacity 0.2s var(--nr-ease);\n}\n.nr-block[data-disguise='log']:hover .nr-bar-progress > i {\n  opacity: 0.28;\n}\n\n.nr-count {\n  margin-left: auto;\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 10.5px;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: 0.02em;\n}\n.nr-page {\n  flex: none;\n  color: var(--nr-ink-2);\n  font-size: 11px;\n  white-space: nowrap;\n}\n.nr-page:empty { display: none; }\n.nr-block:not([data-disguise='bare']) .nr-page {\n  border-left: 1px solid var(--nr-line-2);\n  padding-left: 8px;\n}\n\n.nr-tools {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 1px;\n}\n.nr-block .nr-tools { gap: 3px; }\n.nr-block .nr-ic {\n  width: 34px;\n  height: 32px;\n  touch-action: manipulation;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease);\n}\n.nr-block .nr-ic svg { width: 16px; height: 16px; }\n.nr-block .nr-ic:last-child {\n  margin-left: 6px;\n  width: 28px;\n}\n.nr-block .nr-ic:active { transform: none; }\n.nr-block .nr-ic:enabled:active { background: var(--nr-line-2); }\n.nr-block .nr-ic:disabled {\n  background: transparent;\n  color: var(--nr-ink-2);\n  opacity: 0.5;\n}\n.nr-block[aria-busy='true'] .nr-ic:disabled { cursor: progress; }\n\n@media (hover: none), (pointer: coarse) {\n  .nr-block[data-disguise='bare'] .nr-bar { opacity: 1; }\n  .nr-block .nr-bar { height: 50px; }\n  .nr-block .nr-ic, .nr-block .nr-ic:last-child { width: 44px; height: 44px; }\n}\n\n.nr-ic {\n  appearance: none;\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease),\n    transform 0.12s var(--nr-ease);\n}\n.nr-ic:hover {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-ic:active {\n  transform: scale(0.92);\n}\n.nr-ic[disabled] {\n  opacity: 0.32;\n  cursor: default;\n}\n.nr-ic svg {\n  width: 13px;\n  height: 13px;\n  display: block;\n}\n\n/* 顶栏底部细进度 */\n.nr-bar-progress {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 1.5px;\n  background: transparent;\n  overflow: hidden;\n  border-radius: 2px;\n}\n.nr-bar-progress > i {\n  display: block;\n  height: 100%;\n  background: var(--nr-accent);\n  opacity: 0.55;\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 一栏是一整页。clip 不会截走会话的滚轮，也不允许焦点把邻页滚进来。 */\n.nr-body {\n  position: relative;\n  flex: none;\n  margin: 14px 16px 16px;\n  font-size: var(--nr-fs, 13.5px);\n  line-height: var(--nr-lh, 1.85);\n  height: clamp(2lh, calc(var(--nr-rows, 11) * 1lh + 1px), 50svh);\n  overflow: clip;\n  contain: inline-size;\n}\n.nr-block[data-disguise='bare'] .nr-body { margin-bottom: 4px; }\n.nr-block .nr-text {\n  height: 100%;\n  column-count: 1;\n  column-gap: 32px;\n  column-fill: auto;\n  orphans: 1;\n  widows: 1;\n  direction: ltr;\n  font: inherit;\n}\n.nr-text {\n  margin: 0;\n  white-space: pre-wrap;\n  word-break: break-word;\n  letter-spacing: 0.012em;\n  color: var(--nr-ink);\n}\n.nr-text[data-empty='true'] {\n  display: grid;\n  gap: 8px;\n  color: var(--nr-ink-2);\n  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;\n  font-size: 12.5px;\n}\n\n/* 骨架 */\n.nr-skeleton {\n  display: grid;\n  gap: 7px;\n}\n.nr-skeleton span {\n  height: 9px;\n  border-radius: 5px;\n  background: linear-gradient(\n    90deg,\n    var(--nr-bg-2) 0%,\n    color-mix(in srgb, var(--nr-ink) 8%, transparent) 40%,\n    var(--nr-bg-2) 80%\n  );\n  background-size: 220% 100%;\n  animation: nr-shimmer 1.15s linear infinite;\n}\n.nr-skeleton span:nth-child(2) {\n  width: 92%;\n}\n.nr-skeleton span:nth-child(3) {\n  width: 74%;\n}\n@keyframes nr-shimmer {\n  from {\n    background-position: 120% 0;\n  }\n  to {\n    background-position: -120% 0;\n  }\n}\n\n/* 出错时只替换左边的提示，正文和翻页区都不动。 */\n.nr-toast {\n  display: none;\n  min-width: 0;\n  margin-right: auto;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-toast[data-show='true'] { display: block; }\n.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) { display: none; }\n\n@container (max-width: 300px) {\n  .nr-block .nr-bar { gap: 4px; padding-inline: 4px; }\n  .nr-block .nr-mark, .nr-block .nr-count { display: none; }\n  .nr-block .nr-label { margin-right: auto; }\n}\n";
+var stealth_default = "/* 翻页只替换可见栏，正文长短不参与外框和操作区的尺寸计算。 */\n\n.nr-block {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  container-type: inline-size;\n  margin: 8px 0 4px;\n  border: 1px solid var(--nr-line);\n  border-radius: 12px;\n  background: var(--nr-bg);\n  overflow: visible;\n  font-family: var(--nr-font, var(--nr-font-ui));\n  animation: nr-block-in 0.22s var(--nr-ease);\n}\n\n@keyframes nr-block-in {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n\n.nr-block[data-hidden='true'] {\n  display: none;\n}\n\n/* 老板键：整页瞬隐，原生内容不动 */\nhtml.nr-boss-hide .nr-block,\nhtml.nr-boss-hide .nr-pill,\nhtml.nr-boss-hide .nr-panel,\nhtml.nr-boss-hide .nr-console {\n  display: none !important;\n}\n\n/* 三种模式复用同一组按钮，无头模式放在正文下方，隐藏时仍占位。 */\n.nr-bar {\n  position: relative;\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 36px;\n  padding: 0 6px 0 12px;\n  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg));\n  border-bottom: 1px solid var(--nr-line);\n  border-radius: 11px 11px 0 0;\n  font-family: var(--nr-font-ui);\n  user-select: none;\n}\n\n.nr-block[data-disguise='bare'] {\n  border-color: color-mix(in srgb, var(--nr-line) 70%, transparent);\n}\n.nr-block[data-disguise='bare']:hover {\n  border-color: var(--nr-line);\n}\n.nr-block[data-disguise='bare'] .nr-bar {\n  order: 1;\n  height: 34px;\n  justify-content: flex-end;\n  border: 0;\n  background: transparent;\n  padding: 0 8px 4px;\n  opacity: 0;\n  transition: opacity 0.14s var(--nr-ease);\n}\n.nr-block[data-disguise='bare'] :is(.nr-mark, .nr-label, .nr-count, .nr-bar-progress) {\n  display: none;\n}\n.nr-block[data-disguise='bare']:is(:hover, :focus-visible, :has(:focus-visible)) .nr-bar,\n.nr-block[data-disguise='bare'] .nr-bar:has(.nr-toast[data-show='true']) {\n  opacity: 1;\n}\n\n.nr-mark {\n  flex: none;\n  width: 13px;\n  height: 13px;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n}\n.nr-mark svg {\n  display: block;\n  width: 13px;\n  height: 13px;\n}\n\n.nr-label {\n  min-width: 0;\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  padding: 3px 6px;\n  margin-left: -6px;\n  border-radius: 6px;\n  color: var(--nr-ink);\n  font-size: 12px;\n  font-weight: 600;\n  letter-spacing: 0.005em;\n  white-space: nowrap;\n  overflow: hidden;\n  transition: background 0.14s var(--nr-ease);\n}\n.nr-block[data-disguise='subtle'] .nr-label[data-interactive='true'] {\n  cursor: pointer;\n}\n.nr-block[data-disguise='subtle'] .nr-label[data-interactive='true']:hover {\n  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);\n}\n.nr-label .nr-chapter {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  font-weight: 400;\n  font-size: 11.5px;\n  color: var(--nr-ink-2);\n}\n.nr-label .nr-sep {\n  color: var(--nr-ink-2);\n  opacity: 0.45;\n}\n\n.nr-block[data-disguise='log'] .nr-bar {\n  background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));\n}\n.nr-block[data-disguise='log'] .nr-mark {\n  opacity: 0.58;\n}\n.nr-block[data-disguise='log'] .nr-label {\n  font-family: var(--nr-font-code);\n  font-size: 11px;\n  font-weight: 500;\n  color: var(--nr-ink-2);\n  letter-spacing: 0;\n  padding-inline: 0;\n  margin-left: 0;\n}\n.nr-block[data-disguise='log'] .nr-chapter {\n  font-family: inherit;\n  font-size: 11px;\n}\n.nr-block[data-disguise='log'] .nr-bar-progress {\n  background: transparent;\n}\n.nr-block[data-disguise='log'] .nr-bar-progress > i {\n  background: var(--nr-ink-2);\n  opacity: 0;\n  transition: width 0.45s var(--nr-ease), opacity 0.2s var(--nr-ease);\n}\n.nr-block[data-disguise='log']:hover .nr-bar-progress > i {\n  opacity: 0.26;\n}\n\n.nr-count {\n  margin-left: auto;\n  flex: none;\n  color: var(--nr-ink-2);\n  opacity: 0.72;\n  font-size: 10.5px;\n  font-variant-numeric: tabular-nums;\n  letter-spacing: 0.02em;\n}\n.nr-page {\n  flex: none;\n  min-width: 34px;\n  padding: 1px 6px;\n  border-radius: 5px;\n  background: color-mix(in srgb, var(--nr-ink) 6%, transparent);\n  color: var(--nr-ink);\n  font-size: 10.5px;\n  font-weight: 500;\n  line-height: 1.5;\n  text-align: center;\n  white-space: nowrap;\n}\n.nr-page:empty {\n  display: none;\n}\n.nr-block[data-disguise='log'] .nr-page {\n  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);\n  color: var(--nr-ink-2);\n  font-family: var(--nr-font-code);\n}\n\n.nr-tools {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 1px;\n}\n.nr-block .nr-tools {\n  gap: 2px;\n}\n.nr-block .nr-ic {\n  width: 30px;\n  height: 28px;\n  touch-action: manipulation;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease);\n}\n.nr-block .nr-ic svg {\n  width: 15px;\n  height: 15px;\n}\n.nr-block .nr-tools-sep {\n  flex: none;\n  width: 1px;\n  height: 14px;\n  margin: 0 4px;\n  background: var(--nr-line-2);\n  opacity: 0.75;\n}\n.nr-block .nr-ic:last-child {\n  width: 26px;\n}\n.nr-block .nr-ic:active {\n  transform: none;\n}\n.nr-block .nr-ic:enabled:active {\n  background: var(--nr-line-2);\n}\n.nr-block .nr-ic:disabled {\n  background: transparent;\n  color: var(--nr-ink-2);\n  opacity: 0.36;\n}\n.nr-block[aria-busy='true'] .nr-ic:disabled {\n  cursor: progress;\n}\n\n@media (hover: none), (pointer: coarse) {\n  .nr-block[data-disguise='bare'] .nr-bar {\n    opacity: 1;\n  }\n  .nr-block .nr-bar {\n    height: 48px;\n  }\n  .nr-block .nr-ic,\n  .nr-block .nr-ic:last-child {\n    width: 44px;\n    height: 44px;\n  }\n}\n\n.nr-ic {\n  appearance: none;\n  display: grid;\n  place-items: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 0;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  cursor: pointer;\n  transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease),\n    transform 0.12s var(--nr-ease);\n}\n.nr-ic:hover {\n  background: var(--nr-bg-2);\n  color: var(--nr-ink);\n}\n.nr-ic:active {\n  transform: scale(0.92);\n}\n.nr-ic[disabled] {\n  opacity: 0.32;\n  cursor: default;\n}\n.nr-ic svg {\n  width: 13px;\n  height: 13px;\n  display: block;\n}\n\n/* 顶栏底部细进度 */\n.nr-bar-progress {\n  position: absolute;\n  left: 0;\n  right: 0;\n  bottom: -1px;\n  height: 2px;\n  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);\n  overflow: hidden;\n  border-radius: 2px;\n}\n.nr-bar-progress > i {\n  display: block;\n  height: 100%;\n  background: var(--nr-accent);\n  opacity: 0.72;\n  border-radius: 2px;\n  transition: width 0.45s var(--nr-ease);\n}\n\n/* 一栏是一整页。clip 不会截走会话的滚轮，也不允许焦点把邻页滚进来。 */\n.nr-body {\n  position: relative;\n  flex: none;\n  margin: 15px 18px 16px;\n  font-size: var(--nr-fs, 14px);\n  line-height: var(--nr-lh, 1.85);\n  height: clamp(2lh, calc(var(--nr-rows, 11) * 1lh + 1px), 50svh);\n  overflow: clip;\n  contain: inline-size;\n}\n.nr-block[data-disguise='bare'] .nr-body {\n  margin-bottom: 4px;\n}\n.nr-block .nr-text {\n  height: 100%;\n  column-count: 1;\n  column-gap: 32px;\n  column-fill: auto;\n  orphans: 1;\n  widows: 1;\n  direction: ltr;\n  font: inherit;\n}\n.nr-text {\n  margin: 0;\n  white-space: pre-wrap;\n  word-break: break-word;\n  letter-spacing: var(--nr-ls, 0.01em);\n  color: var(--nr-text-ink, var(--nr-ink));\n  text-rendering: optimizeLegibility;\n}\n.nr-text[data-empty='true'] {\n  display: grid;\n  gap: 8px;\n  color: var(--nr-ink-2);\n  font-family: var(--nr-font-ui);\n  font-size: 12.5px;\n  letter-spacing: 0;\n}\n\n/* 骨架 */\n.nr-skeleton {\n  display: grid;\n  gap: 8px;\n  padding-top: 2px;\n}\n.nr-skeleton span {\n  height: 10px;\n  border-radius: 5px;\n  background: linear-gradient(\n    90deg,\n    var(--nr-bg-2) 0%,\n    color-mix(in srgb, var(--nr-ink) 8%, transparent) 40%,\n    var(--nr-bg-2) 80%\n  );\n  background-size: 220% 100%;\n  animation: nr-shimmer 1.15s linear infinite;\n}\n.nr-skeleton span:nth-child(2) {\n  width: 92%;\n}\n.nr-skeleton span:nth-child(3) {\n  width: 74%;\n}\n@keyframes nr-shimmer {\n  from {\n    background-position: 120% 0;\n  }\n  to {\n    background-position: -120% 0;\n  }\n}\n\n/* 出错时只替换左边的提示，正文和翻页区都不动。 */\n.nr-toast {\n  display: none;\n  min-width: 0;\n  margin-right: auto;\n  overflow: hidden;\n  white-space: nowrap;\n  text-overflow: ellipsis;\n  color: var(--nr-err);\n  font-size: 12px;\n}\n.nr-toast[data-show='true'] {\n  display: block;\n}\n.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) {\n  display: none;\n}\n\n@container (max-width: 360px) {\n  .nr-body {\n    margin: 12px 13px 14px;\n  }\n}\n\n@container (max-width: 300px) {\n  .nr-block .nr-bar {\n    gap: 4px;\n    padding-inline: 6px;\n  }\n  .nr-block .nr-mark,\n  .nr-block .nr-count {\n    display: none;\n  }\n  .nr-block .nr-label {\n    margin-right: auto;\n  }\n}\n";
 
 // src/client/styles/shell.css
-var shell_default = "/* 可选的输入框入口与浮层 */\n\n.nr-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease),\n    border-color 0.16s var(--nr-ease);\n}\n.nr-pill:hover {\n  color: var(--nr-ink);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line-2);\n}\n.nr-pill svg {\n  width: 12px;\n  height: 12px;\n  display: block;\n}\n.nr-pill[data-open='true'] {\n  color: var(--nr-ink);\n  border-color: color-mix(in srgb, var(--nr-ink) 20%, transparent);\n}\n\n.nr-panel {\n  position: fixed;\n  z-index: 1000;\n  /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */\n  pointer-events: auto;\n  width: min(440px, calc(100vw - 20px));\n  max-height: min(70vh, 620px);\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 16px;\n  background: var(--nr-bg-base);\n  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.22), 0 2px 8px rgba(17, 22, 31, 0.08);\n  overflow: hidden;\n  animation: nr-panel-in 0.22s var(--nr-ease);\n}\n@keyframes nr-panel-in {\n  from {\n    opacity: 0;\n    transform: translateY(6px) scale(0.99);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n.nr-panel-head {\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 6px 0 13px;\n  border-bottom: 1px solid var(--nr-line);\n  cursor: move;\n  user-select: none;\n  touch-action: none;\n}\n.nr-panel-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n}\n.nr-panel-head .nr-tools {\n  margin-left: auto;\n}\n\n.nr-panel-body {\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  padding: 12px 14px 10px;\n}\n.nr-panel-body .nr-console {\n  padding-bottom: 4px;\n}\n.nr-panel-body .nr-feedback {\n  background: var(--nr-bg-base);\n}\n";
+var shell_default = "/* 可选的输入框入口与浮层 */\n\n.nr-pill {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--nr-line);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--nr-ink-2);\n  font-family: var(--nr-font-ui);\n  font-size: 11.5px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: color 0.16s var(--nr-ease), background 0.16s var(--nr-ease),\n    border-color 0.16s var(--nr-ease);\n}\n.nr-pill:hover {\n  color: var(--nr-ink);\n  background: var(--nr-bg-2);\n  border-color: var(--nr-line-2);\n}\n.nr-pill svg {\n  width: 12px;\n  height: 12px;\n  display: block;\n}\n.nr-pill[data-open='true'] {\n  color: var(--nr-ink);\n  border-color: color-mix(in srgb, var(--nr-ink) 20%, transparent);\n}\n\n.nr-panel {\n  position: fixed;\n  z-index: 1000;\n  /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */\n  pointer-events: auto;\n  width: min(484px, calc(100vw - 20px));\n  max-height: min(74vh, 660px);\n  display: flex;\n  flex-direction: column;\n  border: 1px solid var(--nr-line-2);\n  border-radius: 16px;\n  background: var(--nr-bg-base);\n  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.24), 0 2px 8px rgba(17, 22, 31, 0.1);\n  overflow: hidden;\n  animation: nr-panel-in 0.22s var(--nr-ease);\n}\n@keyframes nr-panel-in {\n  from {\n    opacity: 0;\n    transform: translateY(6px) scale(0.99);\n  }\n  to {\n    opacity: 1;\n    transform: none;\n  }\n}\n\n.nr-panel-head {\n  position: relative;\n  flex: none;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  height: 40px;\n  padding: 0 8px 0 14px;\n  border-bottom: 1px solid var(--nr-line);\n  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg-base));\n  cursor: move;\n  user-select: none;\n  touch-action: none;\n}\n.nr-panel-head::before {\n  content: '';\n  position: absolute;\n  left: 50%;\n  top: 6px;\n  transform: translateX(-50%);\n  width: 28px;\n  height: 3px;\n  border-radius: 999px;\n  background: var(--nr-line-2);\n  opacity: 0.7;\n  pointer-events: none;\n}\n.nr-panel-title {\n  font-size: 12.5px;\n  font-weight: 600;\n  letter-spacing: 0.01em;\n}\n.nr-panel-head .nr-tools {\n  margin-left: auto;\n}\n\n.nr-panel-body {\n  flex: 1;\n  min-height: 0;\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-width: thin;\n  padding: 12px 14px 12px;\n}\n.nr-panel-body .nr-console {\n  padding-bottom: 4px;\n}\n.nr-panel-body .nr-feedback {\n  background: var(--nr-bg-base);\n}\n";
 
 // src/client/styles/reduced-motion.css
 var reduced_motion_default = "/* 尊重系统的减少动态效果设置 */\n@media (prefers-reduced-motion: reduce) {\n  .nr-console *,\n  .nr-panel *,\n  .nr-block *,\n  .nr-pill {\n    animation-duration: 0.001ms !important;\n    animation-iteration-count: 1 !important;\n    transition-duration: 0.001ms !important;\n  }\n  .nr-pane {\n    animation: none !important;\n  }\n  .nr-block {\n    animation: none !important;\n  }\n  .nr-skeleton span {\n    animation: none !important;\n  }\n}\n";
@@ -1023,12 +1130,19 @@ var ICONS = {
   swap: "m7 9 5-5 5 5m-10 6 5 5 5-5",
   target: "M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-8-10v4m0 12v4M2 12h4m12 0h4m-11 0h2",
   add: "M12 5v14M5 12h14",
+  plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   refresh: "M20 4v6h-6M4 20v-6h6M4.8 8a8 8 0 0 1 13.3-1.3L20 10M4 14l1.9 3.3A8 8 0 0 0 19.2 16",
+  rotate: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5",
   folder: "M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
   upload: "M12 16V3m-5 5 5-5 5 5M3 14v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4",
   trash: "M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7",
   list: "M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11",
-  mark: "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z"
+  mark: "M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z",
+  terminal: "m5 8 4 4-4 4m6 0h8"
 };
 function Icon({ name, size = 16 }) {
   return /* @__PURE__ */ import_react4.default.createElement(
@@ -1047,7 +1161,7 @@ function Icon({ name, size = 16 }) {
     /* @__PURE__ */ import_react4.default.createElement("path", { d: ICONS[name] })
   );
 }
-function SettingInput({ value, label, maxLength, placeholder, onChange }) {
+function SettingInput({ value, label, maxLength, placeholder, list, onChange }) {
   const [draft, setDraft] = (0, import_react4.useState)(null);
   const apply2 = (raw) => {
     if (raw.trim() !== value) onChange(raw);
@@ -1059,6 +1173,7 @@ function SettingInput({ value, label, maxLength, placeholder, onChange }) {
       "aria-label": label,
       maxLength,
       placeholder,
+      list,
       value: draft ?? value,
       onChange: (event) => {
         setDraft(event.target.value);
@@ -1141,6 +1256,75 @@ function Segmented({ value, options, onChange, label }) {
     },
     option.label
   )));
+}
+function StepperRange({
+  value,
+  min,
+  max,
+  step,
+  defaultValue,
+  label,
+  format,
+  decreaseLabel,
+  increaseLabel,
+  onChange
+}) {
+  const decimals = Math.max(0, (String(step).split(".")[1] || "").length);
+  const clamp = (next) => {
+    const rounded = Number(next.toFixed(decimals));
+    return Math.min(max, Math.max(min, rounded));
+  };
+  const atMin = value <= min + 1e-6;
+  const atMax = value >= max - 1e-6;
+  const text = format ? format(value) : String(value);
+  const progress = max > min ? (value - min) / (max - min) * 100 : 0;
+  return /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-stepper", "data-grow": "true" }, /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "nr-step-btn",
+      "aria-label": decreaseLabel ? `${decreaseLabel} ${label}` : label,
+      disabled: atMin,
+      onClick: () => onChange(clamp(value - step))
+    },
+    /* @__PURE__ */ import_react4.default.createElement(Icon, { name: "minus", size: 12 })
+  ), /* @__PURE__ */ import_react4.default.createElement(
+    "input",
+    {
+      className: "nr-range",
+      type: "range",
+      min,
+      max,
+      step,
+      value,
+      "aria-label": label,
+      style: { "--nr-range-p": `${Math.min(100, Math.max(0, progress))}%` },
+      onChange: (event) => onChange(clamp(Number(event.target.value)))
+    }
+  ), /* @__PURE__ */ import_react4.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "nr-step-btn",
+      "aria-label": increaseLabel ? `${increaseLabel} ${label}` : label,
+      disabled: atMax,
+      onClick: () => onChange(clamp(value + step))
+    },
+    /* @__PURE__ */ import_react4.default.createElement(Icon, { name: "plus", size: 12 })
+  ), /* @__PURE__ */ import_react4.default.createElement(
+    "span",
+    {
+      className: "nr-range-val nr-num",
+      "data-modified": defaultValue !== void 0 && Math.abs(value - defaultValue) > 1e-6 ? "true" : "false",
+      onDoubleClick: () => {
+        if (defaultValue !== void 0) onChange(defaultValue);
+      }
+    },
+    text
+  ));
+}
+function Kbd({ children }) {
+  return /* @__PURE__ */ import_react4.default.createElement("kbd", { className: "nr-kbd" }, children);
 }
 function Row({ title, desc, children, disabled }) {
   return /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-row", "data-disabled": disabled ? "true" : "false" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-row-main" }, /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-row-title" }, title), desc ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-row-desc" }, desc) : null), children ? /* @__PURE__ */ import_react4.default.createElement("div", { className: "nr-row-side" }, children) : null);
@@ -1378,7 +1562,9 @@ function LibraryTab({ t: t2, state, names, onPick, busy, perform, importer }) {
       const { index, total, percent } = bookProgress(book, state.progress[book.id], state.settings.density);
       const current = book.id === state.currentBookId;
       const title = names.get(book.id);
+      const ext = book.ext.replace(/^\./, "").toUpperCase();
       const progress = total ? t2("shelf.progress", { index: index + 1, total, percent }) : `${Math.round(book.bytes / 1024)} KB`;
+      const clamped = Math.min(100, Math.max(0, percent || 0));
       return /* @__PURE__ */ import_react6.default.createElement("div", { key: book.id, className: "nr-book", "data-current": current }, /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-book-row" }, /* @__PURE__ */ import_react6.default.createElement(
         "button",
         {
@@ -1391,7 +1577,7 @@ function LibraryTab({ t: t2, state, names, onPick, busy, perform, importer }) {
           "aria-label": `${current ? t2("library.toc") : t2("shelf.select")} · ${title} · ${progress}`
         },
         /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-cover", "aria-hidden": "true" }, /* @__PURE__ */ import_react6.default.createElement(Icon, { name: "mark", size: 14 })),
-        /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-info" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-head" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-title" }, title), current && /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-tag" }, t2("shelf.current"))), /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-meta nr-num" }, book.ext.toUpperCase(), " · ", progress))
+        /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-info" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-head" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-title" }, title), current && /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-tag" }, t2("shelf.current"))), /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-meta nr-num" }, /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-ext-badge" }, ext), /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-progress-text" }, progress)), /* @__PURE__ */ import_react6.default.createElement("span", { className: "nr-book-meter", "data-done": clamped >= 100 ? "true" : "false", "aria-hidden": "true" }, /* @__PURE__ */ import_react6.default.createElement("i", { style: { width: `${clamped}%` } })))
       ), /* @__PURE__ */ import_react6.default.createElement("div", { className: "nr-book-actions" }, !current && /* @__PURE__ */ import_react6.default.createElement(
         Btn,
         {
@@ -1506,7 +1692,7 @@ function ChapterTab({ t: t2, hasBook, outline, at, busy, locate, onShelf, onJump
         onClick: () => onJump(position),
         title: item.title
       },
-      /* @__PURE__ */ import_react7.default.createElement("span", { className: "nr-toc-idx", "aria-hidden": "true" }, active && /* @__PURE__ */ import_react7.default.createElement(Icon, { name: "mark", size: 15 })),
+      /* @__PURE__ */ import_react7.default.createElement("span", { className: "nr-toc-idx nr-num", "aria-hidden": "true" }, active ? /* @__PURE__ */ import_react7.default.createElement(Icon, { name: "mark", size: 14 }) : position + 1),
       /* @__PURE__ */ import_react7.default.createElement("span", { className: "nr-toc-title" }, item.title || t2("passage.untitled")),
       active && /* @__PURE__ */ import_react7.default.createElement("span", { className: "nr-tag" }, t2("chapter.current"))
     );
@@ -1519,6 +1705,8 @@ function StealthTab({ t: t2 }) {
   const { settings } = useStore();
   const set = (patch) => store.updateSettings(patch);
   const setRegion = (region, on) => set({ regions: { ...settings.regions, [region]: on } });
+  const isLog = settings.disguise === "log";
+  const isBare = settings.disguise === "bare";
   return /* @__PURE__ */ import_react8.default.createElement("div", { className: "nr-pane" }, /* @__PURE__ */ import_react8.default.createElement(Card, { title: t2("stealth.open") }, /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.enabled") }, /* @__PURE__ */ import_react8.default.createElement(Switch, { on: settings.enabled, label: t2("stealth.enabled"), onChange: (value) => set({ enabled: value }) })), /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.trigger"), desc: settings.trigger === "alt" ? t2("stealth.trigger.hint") : t2("stealth.direct.hint") }, /* @__PURE__ */ import_react8.default.createElement(
     Segmented,
     {
@@ -1560,7 +1748,7 @@ function StealthTab({ t: t2 }) {
         { value: "bare", label: t2("stealth.disguise.bare") }
       ]
     }
-  )), settings.disguise === "log" ? /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.disguiseLabel") }, /* @__PURE__ */ import_react8.default.createElement(
+  )), isLog ? /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.disguiseLabel") }, /* @__PURE__ */ import_react8.default.createElement(
     SettingInput,
     {
       value: settings.disguiseLabel,
@@ -1568,7 +1756,14 @@ function StealthTab({ t: t2 }) {
       label: t2("stealth.disguiseLabel"),
       onChange: (disguiseLabel) => set({ disguiseLabel })
     }
-  )) : null, /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.bossKey"), desc: t2("stealth.bossKey.hint") }, /* @__PURE__ */ import_react8.default.createElement(Switch, { on: settings.bossKey, label: t2("stealth.bossKey"), onChange: (value) => set({ bossKey: value }) })), /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.hideOnBlur") }, /* @__PURE__ */ import_react8.default.createElement(Switch, { on: settings.hideOnBlur, label: t2("stealth.hideOnBlur"), onChange: (value) => set({ hideOnBlur: value }) }))));
+  )) : null, /* @__PURE__ */ import_react8.default.createElement("div", { className: "nr-disguise-preview", "data-disguise": settings.disguise, "aria-label": t2("stealth.preview") }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-disguise-tag" }, t2("stealth.preview")), /* @__PURE__ */ import_react8.default.createElement("div", { className: "nr-disguise-bar" }, isBare ? /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-disguise-bare" }, t2("stealth.disguise.bare")) : /* @__PURE__ */ import_react8.default.createElement(import_react8.default.Fragment, null, /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react8.default.createElement(Icon, { name: isLog ? "terminal" : "book", size: 12 })), isLog ? /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-label nr-preview-mono" }, settings.disguiseLabel || "trace.log") : /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-label" }, /* @__PURE__ */ import_react8.default.createElement("span", null, t2("style.preview.book")), /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-sep", "aria-hidden": "true" }, "·"), /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-chapter" }, t2("style.preview.chapter"))), /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-preview-count nr-num" }, isLog ? "#48/120" : "48/120")))), /* @__PURE__ */ import_react8.default.createElement(
+    Row,
+    {
+      title: t2("stealth.bossKey"),
+      desc: /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-kbd-hint" }, /* @__PURE__ */ import_react8.default.createElement("span", { className: "nr-kbd-combo" }, /* @__PURE__ */ import_react8.default.createElement(Kbd, null, "Option"), /* @__PURE__ */ import_react8.default.createElement("span", { "aria-hidden": "true" }, "+"), /* @__PURE__ */ import_react8.default.createElement(Kbd, null, "H")), /* @__PURE__ */ import_react8.default.createElement("span", null, t2("stealth.bossKey.hint")))
+    },
+    /* @__PURE__ */ import_react8.default.createElement(Switch, { on: settings.bossKey, label: t2("stealth.bossKey"), onChange: (value) => set({ bossKey: value }) })
+  ), /* @__PURE__ */ import_react8.default.createElement(Row, { title: t2("stealth.hideOnBlur") }, /* @__PURE__ */ import_react8.default.createElement(Switch, { on: settings.hideOnBlur, label: t2("stealth.hideOnBlur"), onChange: (value) => set({ hideOnBlur: value }) }))));
 }
 
 // src/client/console/StyleTab.jsx
@@ -1576,29 +1771,262 @@ var import_react9 = __toESM(require("react"), 1);
 
 // src/shared/fonts.js
 var FONT_STACKS = {
+  host: 'var(--dsw-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif)',
+  "host-code": 'var(--ds-font-family-code, "SF Mono", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono", Menlo, Courier, "PingFang SC", "Microsoft YaHei", monospace)',
+  sans: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif',
+  misans: '"MiSans", "HarmonyOS Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+  "noto-sans": '"Noto Sans SC", "Noto Sans CJK SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
+  round: '"Tsukushi A Round Gothic", "Tsukushi B Round Gothic", "Hiragino Maru Gothic ProN", "PingFang SC", sans-serif',
+  book: 'Charter, Georgia, "Palatino Linotype", Palatino, Baskerville, "Songti SC", "Noto Serif CJK SC", serif',
   serif: '"Songti SC", SimSun, "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif',
-  sans: '"PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif',
-  kai: '"Kaiti SC", STKaiti, KaiTi, "AR PL UKai CN", serif',
+  mincho: '"YuMincho", "Yu Mincho", "Hiragino Mincho ProN", "Songti SC", "Noto Serif CJK SC", serif',
+  kai: '"LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", STKaiti, KaiTi, "Klee", "AR PL UKai CN", serif',
   fangsong: 'STFangsong, FangSong, "FangSong_GB2312", "Songti SC", serif',
-  mono: 'ui-monospace, "SF Mono", Menlo, monospace'
+  mono: '"JetBrains Mono", ui-monospace, "SF Mono", Menlo, "PingFang SC", monospace'
 };
+var FONT_GROUPS = [
+  { id: "host", items: ["host", "host-code"] },
+  { id: "sans", items: ["sans", "misans", "noto-sans", "round"] },
+  { id: "serif", items: ["book", "serif", "mincho", "kai", "fangsong"] },
+  { id: "other", items: ["mono", "custom"] }
+];
+var CUSTOM_FONT_SUGGESTIONS = [
+  "PingFang SC",
+  "MiSans",
+  "Noto Sans SC",
+  "LXGW WenKai",
+  "Songti SC",
+  "Kaiti SC",
+  "Charter",
+  "Klee",
+  "JetBrains Mono"
+];
 function fontStack({ fontFamily, customFont }) {
   if (fontFamily === "custom" && customFont?.trim()) {
-    return `${JSON.stringify(customFont.trim())}, ${FONT_STACKS.serif}`;
+    return `${JSON.stringify(customFont.trim())}, ${FONT_STACKS.host}`;
   }
-  return FONT_STACKS[fontFamily] || FONT_STACKS.serif;
+  return FONT_STACKS[fontFamily] || FONT_STACKS.host;
+}
+
+// src/shared/typography.js
+var CJK = /[\u3400-\u9fff\uf900-\ufaff]/;
+var LEADING_SPACE = /^[\t \u00a0\u2003\u3000]+/;
+function formatPassageText(text, { textIndent = "indent", startsParagraph } = {}) {
+  const raw = String(text ?? "");
+  if (!raw) return "";
+  const normalized = raw.replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n");
+  const indentUnit = CJK.test(normalized) ? "　　" : "  ";
+  const indentFirst = startsParagraph !== false;
+  const lines = normalized.split("\n");
+  const out = [];
+  let sawContent = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const cleaned = lines[i].replace(LEADING_SPACE, "").trimEnd();
+    if (!cleaned) {
+      out.push("");
+      continue;
+    }
+    const isFirst = !sawContent;
+    sawContent = true;
+    if (textIndent === "flush") {
+      out.push(cleaned);
+    } else if (isFirst && !indentFirst) {
+      out.push(cleaned);
+    } else {
+      out.push(indentUnit + cleaned);
+    }
+  }
+  return out.join("\n");
+}
+var STYLE_PRESETS = [
+  {
+    id: "dsh",
+    patch: {
+      fontFamily: "host",
+      fontSize: 14,
+      lineHeight: 1.85,
+      letterSpacing: 0.01,
+      textIndent: "indent",
+      inkTone: "soft"
+    }
+  },
+  {
+    id: "book",
+    patch: {
+      fontFamily: "book",
+      fontSize: 14.5,
+      lineHeight: 1.95,
+      letterSpacing: 0.02,
+      textIndent: "indent",
+      inkTone: "soft"
+    }
+  },
+  {
+    id: "compact",
+    patch: {
+      fontFamily: "host-code",
+      fontSize: 12.5,
+      lineHeight: 1.65,
+      letterSpacing: 0,
+      textIndent: "flush",
+      inkTone: "muted"
+    }
+  }
+];
+var DEFAULT_STYLE_PATCH = {
+  density: DEFAULT_SETTINGS.density,
+  fontFamily: DEFAULT_SETTINGS.fontFamily,
+  customFont: "",
+  fontSize: DEFAULT_SETTINGS.fontSize,
+  lineHeight: DEFAULT_SETTINGS.lineHeight,
+  letterSpacing: DEFAULT_SETTINGS.letterSpacing,
+  textIndent: DEFAULT_SETTINGS.textIndent,
+  inkTone: DEFAULT_SETTINGS.inkTone
+};
+function matchesPreset(settings, preset) {
+  if (!settings || !preset?.patch) return false;
+  for (const [key, value] of Object.entries(preset.patch)) {
+    const current = settings[key];
+    if (typeof value === "number") {
+      if (Math.abs(Number(current) - value) > 1e-3) return false;
+    } else if (current !== value) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // src/client/console/StyleTab.jsx
+function checkLocalFont(name) {
+  const trimmed = String(name || "").trim();
+  if (!trimmed || typeof document === "undefined" || !document.fonts?.check) return null;
+  try {
+    return document.fonts.check(`14px ${JSON.stringify(trimmed)}`);
+  } catch {
+    return null;
+  }
+}
 function StyleTab({ t: t2 }) {
   const { settings } = useStore();
+  const [previewTheme, setPreviewTheme] = (0, import_react9.useState)("auto");
+  const listId = (0, import_react9.useId)();
   const set = (patch) => store.updateSettings(patch);
-  const preview = fontStack(settings);
-  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-pane" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview" }, /* @__PURE__ */ import_react9.default.createElement("p", { className: "nr-preview-text", style: {
-    fontSize: `${settings.fontSize}px`,
-    lineHeight: settings.lineHeight,
-    fontFamily: preview
-  } }, t2("style.preview.sample"))), /* @__PURE__ */ import_react9.default.createElement(Card, { title: t2("style.text") }, /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.density") }, /* @__PURE__ */ import_react9.default.createElement(
+  const previewFont = fontStack(settings);
+  const sampleText = (0, import_react9.useMemo)(
+    () => formatPassageText(t2("style.preview.sample"), { textIndent: settings.textIndent, startsParagraph: true }),
+    [t2, settings.textIndent]
+  );
+  const customTrimmed = (settings.customFont || "").trim();
+  const customMatched = (0, import_react9.useMemo)(() => checkLocalFont(customTrimmed), [customTrimmed]);
+  const isLog = settings.disguise === "log";
+  const isBare = settings.disguise === "bare";
+  return /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-pane nr-style-pane" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview-wrap" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview-head" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview-themes", role: "radiogroup", "aria-label": t2("style.preview.theme") }, [
+    { value: "auto", label: t2("style.preview.auto") },
+    { value: "light", label: t2("style.preview.light"), icon: "sun" },
+    { value: "dark", label: t2("style.preview.dark"), icon: "moon" }
+  ].map((item) => /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      key: item.value,
+      type: "button",
+      role: "radio",
+      className: "nr-theme-pill",
+      "aria-checked": previewTheme === item.value,
+      "data-on": previewTheme === item.value ? "true" : "false",
+      onClick: () => setPreviewTheme(item.value)
+    },
+    item.icon ? /* @__PURE__ */ import_react9.default.createElement(Icon, { name: item.icon, size: 11 }) : null,
+    /* @__PURE__ */ import_react9.default.createElement("span", null, item.label)
+  )))), /* @__PURE__ */ import_react9.default.createElement(
+    "div",
+    {
+      className: "nr-preview-card",
+      "data-disguise": settings.disguise,
+      "data-ink": settings.inkTone,
+      "data-theme": previewTheme,
+      "data-preview-theme": previewTheme
+    },
+    !isBare && /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview-bar" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-mark", "aria-hidden": "true" }, /* @__PURE__ */ import_react9.default.createElement(Icon, { name: isLog ? "terminal" : "book", size: 12 })), isLog ? /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-label nr-preview-mono" }, settings.disguiseLabel || "trace.log") : /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-label" }, /* @__PURE__ */ import_react9.default.createElement("span", null, t2("style.preview.book")), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-sep", "aria-hidden": "true" }, "·"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-chapter" }, t2("style.preview.chapter"))), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-count nr-num" }, isLog ? "#48/120" : "48/120"), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-preview-progress", "aria-hidden": "true" }, /* @__PURE__ */ import_react9.default.createElement("i", { style: { width: "40%" } }))),
+    /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preview-body" }, /* @__PURE__ */ import_react9.default.createElement(
+      "p",
+      {
+        className: "nr-preview-text",
+        style: {
+          fontFamily: previewFont,
+          fontSize: `${settings.fontSize}px`,
+          lineHeight: settings.lineHeight,
+          letterSpacing: `${settings.letterSpacing}em`
+        }
+      },
+      sampleText
+    ))
+  )), /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preset-strip" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-preset-group", role: "group", "aria-label": t2("style.presets") }, STYLE_PRESETS.map((preset) => {
+    const active = matchesPreset(settings, preset);
+    return /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        key: preset.id,
+        type: "button",
+        className: "nr-preset-btn",
+        "data-on": active ? "true" : "false",
+        "aria-pressed": active,
+        onClick: () => set(preset.patch)
+      },
+      t2(`style.preset.${preset.id}`)
+    );
+  })), /* @__PURE__ */ import_react9.default.createElement(
+    "button",
+    {
+      type: "button",
+      className: "nr-btn nr-reset-btn",
+      "data-tone": "ghost",
+      onClick: () => set(DEFAULT_STYLE_PATCH)
+    },
+    /* @__PURE__ */ import_react9.default.createElement(Icon, { name: "rotate", size: 13 }),
+    /* @__PURE__ */ import_react9.default.createElement("span", null, t2("style.reset"))
+  )), /* @__PURE__ */ import_react9.default.createElement(Card, { title: t2("style.fontFamily") }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-font-groups", role: "group", "aria-label": t2("style.fontFamily") }, FONT_GROUPS.map((group) => /* @__PURE__ */ import_react9.default.createElement("div", { key: group.id, className: "nr-font-group" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-font-group-title" }, t2(`style.fontGroup.${group.id}`)), /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-font-grid", "data-group": group.id }, group.items.map((value) => {
+    const active = settings.fontFamily === value;
+    const cardFont = fontStack({ fontFamily: value, customFont: settings.customFont });
+    return /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        key: value,
+        type: "button",
+        className: "nr-font-card",
+        "data-on": active ? "true" : "false",
+        "aria-pressed": active,
+        onClick: () => set({ fontFamily: value })
+      },
+      value === "host" && /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-font-badge" }, t2("style.recommended")),
+      /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-font-check", "aria-hidden": "true" }, active ? /* @__PURE__ */ import_react9.default.createElement(Icon, { name: "check", size: 12 }) : null),
+      /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-font-sample", style: { fontFamily: cardFont } }, t2("style.fontSample")),
+      /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-font-name" }, t2(`style.fontFamily.${value}`))
+    );
+  }))))), settings.fontFamily === "custom" ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-custom-font" }, /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.customFont"), desc: t2("style.customFont.hint") }, /* @__PURE__ */ import_react9.default.createElement(
+    SettingInput,
+    {
+      value: settings.customFont,
+      maxLength: 80,
+      list: listId,
+      placeholder: t2("style.customFont.placeholder"),
+      label: t2("style.customFont"),
+      onChange: (customFont) => set({ customFont })
+    }
+  ), /* @__PURE__ */ import_react9.default.createElement("datalist", { id: listId }, CUSTOM_FONT_SUGGESTIONS.map((name) => /* @__PURE__ */ import_react9.default.createElement("option", { key: name, value: name })))), customTrimmed && customMatched !== null ? /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-font-probe", "data-ok": customMatched ? "true" : "false" }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-probe-dot", "aria-hidden": "true" }), /* @__PURE__ */ import_react9.default.createElement("span", null, customMatched ? t2("style.customFont.matched") : t2("style.customFont.missing"))) : null, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-font-suggestions", role: "group", "aria-label": t2("style.customFont.suggestions") }, /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-font-sug-label" }, t2("style.customFont.suggestions")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-grid" }, CUSTOM_FONT_SUGGESTIONS.map((name) => {
+    const active = customTrimmed === name;
+    return /* @__PURE__ */ import_react9.default.createElement(
+      "button",
+      {
+        key: name,
+        type: "button",
+        className: "nr-chip-btn",
+        "data-on": active ? "true" : "false",
+        "aria-pressed": active,
+        onClick: () => set({ customFont: name })
+      },
+      name
+    );
+  })))) : null), /* @__PURE__ */ import_react9.default.createElement(Card, { title: t2("style.text") }, /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.density") }, /* @__PURE__ */ import_react9.default.createElement(
     Segmented,
     {
       value: settings.density,
@@ -1610,52 +2038,72 @@ function StyleTab({ t: t2 }) {
         { value: "long", label: t2("style.density.long") }
       ]
     }
-  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.fontSize") }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-row-side", "data-grow": "true" }, /* @__PURE__ */ import_react9.default.createElement(
-    "input",
+  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.textIndent") }, /* @__PURE__ */ import_react9.default.createElement(
+    Segmented,
     {
-      className: "nr-range",
-      type: "range",
-      min: "11",
-      max: "20",
-      step: "0.5",
+      value: settings.textIndent,
+      label: t2("style.textIndent"),
+      onChange: (value) => set({ textIndent: value }),
+      options: [
+        { value: "indent", label: t2("style.textIndent.indent") },
+        { value: "flush", label: t2("style.textIndent.flush") }
+      ]
+    }
+  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.inkTone") }, /* @__PURE__ */ import_react9.default.createElement(
+    Segmented,
+    {
+      value: settings.inkTone,
+      label: t2("style.inkTone"),
+      onChange: (value) => set({ inkTone: value }),
+      options: [
+        { value: "standard", label: t2("style.inkTone.standard") },
+        { value: "soft", label: t2("style.inkTone.soft") },
+        { value: "muted", label: t2("style.inkTone.muted") }
+      ]
+    }
+  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.fontSize") }, /* @__PURE__ */ import_react9.default.createElement(
+    StepperRange,
+    {
       value: settings.fontSize,
-      "aria-label": t2("style.fontSize"),
-      onChange: (event) => set({ fontSize: Number(event.target.value) })
+      min: 11,
+      max: 20,
+      step: 0.5,
+      defaultValue: DEFAULT_SETTINGS.fontSize,
+      label: t2("style.fontSize"),
+      decreaseLabel: t2("style.decrease"),
+      increaseLabel: t2("style.increase"),
+      format: (v) => `${v}px`,
+      onChange: (fontSize) => set({ fontSize })
     }
-  ), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-range-val nr-num" }, settings.fontSize, "px"))), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.lineHeight") }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-row-side", "data-grow": "true" }, /* @__PURE__ */ import_react9.default.createElement(
-    "input",
+  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.lineHeight") }, /* @__PURE__ */ import_react9.default.createElement(
+    StepperRange,
     {
-      className: "nr-range",
-      type: "range",
-      min: "1.4",
-      max: "2.4",
-      step: "0.05",
       value: settings.lineHeight,
-      "aria-label": t2("style.lineHeight"),
-      onChange: (event) => set({ lineHeight: Number(event.target.value) })
+      min: 1.4,
+      max: 2.4,
+      step: 0.05,
+      defaultValue: DEFAULT_SETTINGS.lineHeight,
+      label: t2("style.lineHeight"),
+      decreaseLabel: t2("style.decrease"),
+      increaseLabel: t2("style.increase"),
+      format: (v) => v.toFixed(2),
+      onChange: (lineHeight) => set({ lineHeight })
     }
-  ), /* @__PURE__ */ import_react9.default.createElement("span", { className: "nr-range-val nr-num" }, settings.lineHeight.toFixed(2)))), /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-row nr-fonts" }, /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-row-title" }, t2("style.fontFamily")), /* @__PURE__ */ import_react9.default.createElement("div", { className: "nr-grid", role: "group", "aria-label": t2("style.fontFamily") }, FONT_FAMILIES.map((value) => /* @__PURE__ */ import_react9.default.createElement(
-    "button",
+  )), /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.letterSpacing") }, /* @__PURE__ */ import_react9.default.createElement(
+    StepperRange,
     {
-      key: value,
-      type: "button",
-      className: "nr-chip-btn",
-      "data-on": settings.fontFamily === value ? "true" : "false",
-      "aria-pressed": settings.fontFamily === value,
-      style: { fontFamily: fontStack({ fontFamily: value, customFont: settings.customFont }) },
-      onClick: () => set({ fontFamily: value })
-    },
-    t2(`style.fontFamily.${value}`)
-  )))), settings.fontFamily === "custom" ? /* @__PURE__ */ import_react9.default.createElement(Row, { title: t2("style.customFont"), desc: t2("style.customFont.hint") }, /* @__PURE__ */ import_react9.default.createElement(
-    SettingInput,
-    {
-      value: settings.customFont,
-      maxLength: 80,
-      placeholder: t2("style.customFont.placeholder"),
-      label: t2("style.customFont"),
-      onChange: (customFont) => set({ customFont })
+      value: settings.letterSpacing,
+      min: 0,
+      max: 0.08,
+      step: 0.01,
+      defaultValue: DEFAULT_SETTINGS.letterSpacing,
+      label: t2("style.letterSpacing"),
+      decreaseLabel: t2("style.decrease"),
+      increaseLabel: t2("style.increase"),
+      format: (v) => `${v.toFixed(2)}em`,
+      onChange: (letterSpacing) => set({ letterSpacing })
     }
-  )) : null));
+  ))));
 }
 
 // src/client/console/ConsoleView.jsx
@@ -1891,9 +2339,10 @@ function samePassage(mark, passage) {
   return mark.bookId === passage.bookId && mark.density === passage.density && mark.index === passage.index && mark.textLen === text.length && mark.head === text.slice(0, 16) && mark.tail === text.slice(-16);
 }
 var ICONS2 = {
-  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
-  up: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>',
-  down: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>',
+  book: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3.2A1.2 1.2 0 0 1 3.7 2h3.1c.6 0 1.1.5 1.1 1.1V14H3.7a1.2 1.2 0 0 1-1.2-1.2z"/><path d="M8 3.1c0-.6.5-1.1 1.1-1.1h3.1c.66 0 1.2.54 1.2 1.2v9.6c0 .66-.54 1.2-1.2 1.2H8"/></svg>',
+  log: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5l3.2 3L4 11M8.8 11H12"/></svg>',
+  prev: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 4L5.8 8l4 4"/></svg>',
+  next: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 4l4 4-4 4"/></svg>',
   close: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/></svg>'
 };
 function el(tag, className, text) {
@@ -1919,6 +2368,7 @@ var ReadingBlock = class {
     this.busy = false;
     this.pages = [];
     this.page = 0;
+    this.markKind = "";
     this.root = this.build();
   }
   build() {
@@ -1926,27 +2376,33 @@ var ReadingBlock = class {
     root.tabIndex = -1;
     root.dataset.novelReader = "1";
     this.root = root;
-    this.applyLook();
     const bar = el("div", "nr-bar");
-    const mark = el("span", "nr-mark");
-    mark.innerHTML = ICONS2.book;
-    const label = el("span", "nr-label");
+    this.markNode = el("span", "nr-mark");
+    this.labelNode = el("span", "nr-label");
     this.titleNode = el("b", "nr-title");
     this.sepNode = el("span", "nr-sep", "·");
     this.chapterNode = el("span", "nr-chapter");
-    label.append(this.titleNode, this.sepNode, this.chapterNode);
+    this.labelNode.append(this.titleNode, this.sepNode, this.chapterNode);
+    this.labelNode.addEventListener("click", (event) => {
+      if (store.state.settings.disguise !== "subtle") return;
+      event.preventDefault();
+      event.stopPropagation();
+      board.toggle();
+    });
     this.countNode = el("span", "nr-count nr-num");
     this.pageNode = el("span", "nr-page nr-num");
     this.pageNode.setAttribute("aria-live", "polite");
     const tools = el("div", "nr-tools");
-    this.prevBtn = this.button("up", "passage.prev", () => this.step(-1));
-    this.nextBtn = this.button("down", "passage.next", () => this.step(1));
+    this.prevBtn = this.button("prev", "passage.prev", () => this.step(-1));
+    this.nextBtn = this.button("next", "passage.next", () => this.step(1));
+    const toolsSep = el("span", "nr-tools-sep");
+    toolsSep.setAttribute("aria-hidden", "true");
     this.closeBtn = this.button("close", "passage.close", () => this.close());
-    tools.append(this.prevBtn, this.nextBtn, this.closeBtn);
+    tools.append(this.prevBtn, this.nextBtn, toolsSep, this.closeBtn);
     this.progressFill = el("i");
     const progress = el("div", "nr-bar-progress");
     progress.append(this.progressFill);
-    bar.append(mark, label, this.countNode, this.pageNode, tools, progress);
+    bar.append(this.markNode, this.labelNode, this.countNode, this.pageNode, tools, progress);
     const body = el("div", "nr-body");
     this.textNode = el("p", "nr-text");
     body.append(this.textNode);
@@ -1956,6 +2412,7 @@ var ReadingBlock = class {
     root.append(bar, body);
     this.bar = bar;
     this.body = body;
+    this.applyLook();
     return root;
   }
   button(icon, key, onClick) {
@@ -1972,19 +2429,36 @@ var ReadingBlock = class {
     });
     return node;
   }
-  /** 字号、行距、字体与伪装抬头都走 CSS 变量，改设置不必重建 DOM。 */
+  /** 字号、行距、字距、墨色、字体与伪装抬头都走 CSS 变量，改设置不必重建 DOM。 */
   applyLook() {
     const settings = store.state.settings;
     this.root.dataset.disguise = settings.disguise;
+    this.root.dataset.ink = settings.inkTone || "soft";
     this.root.style.setProperty("--nr-fs", `${settings.fontSize}px`);
     this.root.style.setProperty("--nr-lh", String(settings.lineHeight));
+    this.root.style.setProperty("--nr-ls", `${settings.letterSpacing ?? 0.01}em`);
     this.root.style.setProperty("--nr-font", fontStack(settings));
     this.root.style.setProperty("--nr-rows", { short: 7, medium: 11, long: 15 }[settings.density]);
+    if (this.markNode) {
+      const nextMark = settings.disguise === "log" ? "log" : "book";
+      if (this.markKind !== nextMark) {
+        this.markKind = nextMark;
+        this.markNode.innerHTML = ICONS2[nextMark];
+      }
+    }
+    if (this.labelNode) {
+      const interactive = settings.disguise === "subtle";
+      this.labelNode.dataset.interactive = interactive ? "true" : "false";
+      this.labelNode.title = interactive ? this.t("passage.openPanel") : "";
+    }
   }
   syncLabels() {
     for (const node of this.root.querySelectorAll(".nr-ic[data-key]")) {
       node.setAttribute("aria-label", this.t(node.dataset.key));
       node.title = this.t(node.dataset.key);
+    }
+    if (this.labelNode && store.state.settings.disguise === "subtle") {
+      this.labelNode.title = this.t("passage.openPanel");
     }
   }
   mount() {
@@ -2069,8 +2543,12 @@ var ReadingBlock = class {
   }
   renderBody() {
     const passage = this.passage;
+    const settings = store.state.settings;
     this.textNode.dataset.empty = passage.text ? "false" : "true";
-    this.textNode.textContent = passage.text || this.t("passage.end");
+    this.textNode.textContent = passage.text ? formatPassageText(passage.text, {
+      textIndent: settings.textIndent,
+      startsParagraph: passage.startsParagraph
+    }) : this.t("passage.end");
     if (!this.textNode.isConnected) this.body.replaceChildren(this.textNode);
   }
   paginate() {
@@ -2078,7 +2556,7 @@ var ReadingBlock = class {
     const pages = measurePages(this.textNode);
     if (!pages) return;
     this.pages = pages;
-    const index = pages.findLastIndex((page) => page.offset <= this.anchor);
+    const index = Math.max(0, pages.findLastIndex((page) => page.offset <= this.anchor));
     this.showPage(index, this.anchor === Infinity);
   }
   showPage(index, remember = true) {
@@ -2166,10 +2644,12 @@ var ReadingBlock = class {
     else this.syncButtons();
   }
   syncSettings() {
-    if (this.settings === store.state.settings) return;
+    const prev = this.settings;
+    if (prev === store.state.settings) return;
     this.settings = store.state.settings;
     this.applyLook();
     if (this.passage) {
+      if (prev?.textIndent !== this.settings.textIndent) this.renderBody();
       this.renderHeader();
       this.paginate();
     }
@@ -2349,6 +2829,9 @@ function installStealth({ t: t2 }) {
     } else if (event.key === "ArrowLeft" || event.key === "p" || event.key === "P") {
       event.preventDefault();
       active.step(-1);
+    } else if (event.code === "Space" && !(document.activeElement instanceof HTMLButtonElement)) {
+      event.preventDefault();
+      active.step(event.shiftKey ? -1 : 1);
     } else if (event.key === "Escape") {
       event.preventDefault();
       active.close();
@@ -2394,8 +2877,8 @@ function clampGeom(x, y, width) {
   };
 }
 function defaultGeom() {
-  const width = Math.min(440, window.innerWidth - 20);
-  return clampGeom(window.innerWidth - width - 24, window.innerHeight - Math.min(560, window.innerHeight * 0.7) - 40, width);
+  const width = Math.min(484, window.innerWidth - 20);
+  return clampGeom(window.innerWidth - width - 24, window.innerHeight - Math.min(600, window.innerHeight * 0.74) - 40, width);
 }
 function readGeom() {
   try {

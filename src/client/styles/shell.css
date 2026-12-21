@@ -10,6 +10,7 @@
   border-radius: 999px;
   background: transparent;
   color: var(--nr-ink-2);
+  font-family: var(--nr-font-ui);
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
@@ -36,14 +37,14 @@
   z-index: 1000;
   /* 浮层挂在 overlay 层上，那一层通常是 pointer-events: none */
   pointer-events: auto;
-  width: min(440px, calc(100vw - 20px));
-  max-height: min(70vh, 620px);
+  width: min(484px, calc(100vw - 20px));
+  max-height: min(74vh, 660px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--nr-line-2);
   border-radius: 16px;
   background: var(--nr-bg-base);
-  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.22), 0 2px 8px rgba(17, 22, 31, 0.08);
+  box-shadow: 0 20px 56px rgba(17, 22, 31, 0.24), 0 2px 8px rgba(17, 22, 31, 0.1);
   overflow: hidden;
   animation: nr-panel-in 0.22s var(--nr-ease);
 }
@@ -59,16 +60,31 @@
 }
 
 .nr-panel-head {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 6px 0 13px;
+  padding: 0 8px 0 14px;
   border-bottom: 1px solid var(--nr-line);
+  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg-base));
   cursor: move;
   user-select: none;
   touch-action: none;
+}
+.nr-panel-head::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--nr-line-2);
+  opacity: 0.7;
+  pointer-events: none;
 }
 .nr-panel-title {
   font-size: 12.5px;
@@ -83,7 +99,9 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px 14px 10px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 12px 14px 12px;
 }
 .nr-panel-body .nr-console {
   padding-bottom: 4px;

@@ -11,8 +11,8 @@
   border-radius: 12px;
   background: var(--nr-bg);
   overflow: visible;
-  font-family: var(--nr-font, Georgia, 'Songti SC', 'Noto Serif CJK SC', serif);
-  animation: nr-block-in 0.26s var(--nr-ease);
+  font-family: var(--nr-font, var(--nr-font-ui));
+  animation: nr-block-in 0.22s var(--nr-ease);
 }
 
 @keyframes nr-block-in {
@@ -43,17 +43,24 @@ html.nr-boss-hide .nr-console {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 38px;
-  padding: 0 6px 0 11px;
-  background: var(--nr-bg);
+  height: 36px;
+  padding: 0 6px 0 12px;
+  background: color-mix(in srgb, var(--nr-ink) 2%, var(--nr-bg));
   border-bottom: 1px solid var(--nr-line);
   border-radius: 11px 11px 0 0;
-  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;
+  font-family: var(--nr-font-ui);
   user-select: none;
 }
 
+.nr-block[data-disguise='bare'] {
+  border-color: color-mix(in srgb, var(--nr-line) 70%, transparent);
+}
+.nr-block[data-disguise='bare']:hover {
+  border-color: var(--nr-line);
+}
 .nr-block[data-disguise='bare'] .nr-bar {
   order: 1;
+  height: 34px;
   justify-content: flex-end;
   border: 0;
   background: transparent;
@@ -71,15 +78,15 @@ html.nr-boss-hide .nr-console {
 
 .nr-mark {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
   color: var(--nr-ink-2);
-  opacity: 0.75;
+  opacity: 0.72;
 }
 .nr-mark svg {
   display: block;
-  width: 12px;
-  height: 12px;
+  width: 13px;
+  height: 13px;
 }
 
 .nr-label {
@@ -87,37 +94,57 @@ html.nr-boss-hide .nr-console {
   display: flex;
   align-items: baseline;
   gap: 6px;
+  padding: 3px 6px;
+  margin-left: -6px;
+  border-radius: 6px;
   color: var(--nr-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: 0.005em;
   white-space: nowrap;
   overflow: hidden;
+  transition: background 0.14s var(--nr-ease);
+}
+.nr-block[data-disguise='subtle'] .nr-label[data-interactive='true'] {
+  cursor: pointer;
+}
+.nr-block[data-disguise='subtle'] .nr-label[data-interactive='true']:hover {
+  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);
 }
 .nr-label .nr-chapter {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 400;
+  font-size: 11.5px;
   color: var(--nr-ink-2);
 }
 .nr-label .nr-sep {
   color: var(--nr-ink-2);
-  opacity: 0.6;
+  opacity: 0.45;
 }
 
 .nr-block[data-disguise='log'] .nr-bar {
   background: color-mix(in srgb, var(--nr-ink) 3%, var(--nr-bg));
 }
+.nr-block[data-disguise='log'] .nr-mark {
+  opacity: 0.58;
+}
 .nr-block[data-disguise='log'] .nr-label {
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-family: var(--nr-font-code);
   font-size: 11px;
   font-weight: 500;
   color: var(--nr-ink-2);
   letter-spacing: 0;
+  padding-inline: 0;
+  margin-left: 0;
 }
 .nr-block[data-disguise='log'] .nr-chapter {
   font-family: inherit;
+  font-size: 11px;
+}
+.nr-block[data-disguise='log'] .nr-bar-progress {
+  background: transparent;
 }
 .nr-block[data-disguise='log'] .nr-bar-progress > i {
   background: var(--nr-ink-2);
@@ -125,27 +152,38 @@ html.nr-boss-hide .nr-console {
   transition: width 0.45s var(--nr-ease), opacity 0.2s var(--nr-ease);
 }
 .nr-block[data-disguise='log']:hover .nr-bar-progress > i {
-  opacity: 0.28;
+  opacity: 0.26;
 }
 
 .nr-count {
   margin-left: auto;
   flex: none;
   color: var(--nr-ink-2);
+  opacity: 0.72;
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
 .nr-page {
   flex: none;
-  color: var(--nr-ink-2);
-  font-size: 11px;
+  min-width: 34px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--nr-ink) 6%, transparent);
+  color: var(--nr-ink);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
   white-space: nowrap;
 }
-.nr-page:empty { display: none; }
-.nr-block:not([data-disguise='bare']) .nr-page {
-  border-left: 1px solid var(--nr-line-2);
-  padding-left: 8px;
+.nr-page:empty {
+  display: none;
+}
+.nr-block[data-disguise='log'] .nr-page {
+  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);
+  color: var(--nr-ink-2);
+  font-family: var(--nr-font-code);
 }
 
 .nr-tools {
@@ -154,31 +192,57 @@ html.nr-boss-hide .nr-console {
   align-items: center;
   gap: 1px;
 }
-.nr-block .nr-tools { gap: 3px; }
+.nr-block .nr-tools {
+  gap: 2px;
+}
 .nr-block .nr-ic {
-  width: 34px;
-  height: 32px;
+  width: 30px;
+  height: 28px;
   touch-action: manipulation;
   transition: background 0.14s var(--nr-ease), color 0.14s var(--nr-ease);
 }
-.nr-block .nr-ic svg { width: 16px; height: 16px; }
-.nr-block .nr-ic:last-child {
-  margin-left: 6px;
-  width: 28px;
+.nr-block .nr-ic svg {
+  width: 15px;
+  height: 15px;
 }
-.nr-block .nr-ic:active { transform: none; }
-.nr-block .nr-ic:enabled:active { background: var(--nr-line-2); }
+.nr-block .nr-tools-sep {
+  flex: none;
+  width: 1px;
+  height: 14px;
+  margin: 0 4px;
+  background: var(--nr-line-2);
+  opacity: 0.75;
+}
+.nr-block .nr-ic:last-child {
+  width: 26px;
+}
+.nr-block .nr-ic:active {
+  transform: none;
+}
+.nr-block .nr-ic:enabled:active {
+  background: var(--nr-line-2);
+}
 .nr-block .nr-ic:disabled {
   background: transparent;
   color: var(--nr-ink-2);
-  opacity: 0.5;
+  opacity: 0.36;
 }
-.nr-block[aria-busy='true'] .nr-ic:disabled { cursor: progress; }
+.nr-block[aria-busy='true'] .nr-ic:disabled {
+  cursor: progress;
+}
 
 @media (hover: none), (pointer: coarse) {
-  .nr-block[data-disguise='bare'] .nr-bar { opacity: 1; }
-  .nr-block .nr-bar { height: 50px; }
-  .nr-block .nr-ic, .nr-block .nr-ic:last-child { width: 44px; height: 44px; }
+  .nr-block[data-disguise='bare'] .nr-bar {
+    opacity: 1;
+  }
+  .nr-block .nr-bar {
+    height: 48px;
+  }
+  .nr-block .nr-ic,
+  .nr-block .nr-ic:last-child {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .nr-ic {
@@ -219,8 +283,8 @@ html.nr-boss-hide .nr-console {
   left: 0;
   right: 0;
   bottom: -1px;
-  height: 1.5px;
-  background: transparent;
+  height: 2px;
+  background: color-mix(in srgb, var(--nr-ink) 5%, transparent);
   overflow: hidden;
   border-radius: 2px;
 }
@@ -228,7 +292,8 @@ html.nr-boss-hide .nr-console {
   display: block;
   height: 100%;
   background: var(--nr-accent);
-  opacity: 0.55;
+  opacity: 0.72;
+  border-radius: 2px;
   transition: width 0.45s var(--nr-ease);
 }
 
@@ -236,14 +301,16 @@ html.nr-boss-hide .nr-console {
 .nr-body {
   position: relative;
   flex: none;
-  margin: 14px 16px 16px;
-  font-size: var(--nr-fs, 13.5px);
+  margin: 15px 18px 16px;
+  font-size: var(--nr-fs, 14px);
   line-height: var(--nr-lh, 1.85);
   height: clamp(2lh, calc(var(--nr-rows, 11) * 1lh + 1px), 50svh);
   overflow: clip;
   contain: inline-size;
 }
-.nr-block[data-disguise='bare'] .nr-body { margin-bottom: 4px; }
+.nr-block[data-disguise='bare'] .nr-body {
+  margin-bottom: 4px;
+}
 .nr-block .nr-text {
   height: 100%;
   column-count: 1;
@@ -258,24 +325,27 @@ html.nr-boss-hide .nr-console {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  letter-spacing: 0.012em;
-  color: var(--nr-ink);
+  letter-spacing: var(--nr-ls, 0.01em);
+  color: var(--nr-text-ink, var(--nr-ink));
+  text-rendering: optimizeLegibility;
 }
 .nr-text[data-empty='true'] {
   display: grid;
   gap: 8px;
   color: var(--nr-ink-2);
-  font-family: -apple-system, 'PingFang SC', 'Segoe UI', sans-serif;
+  font-family: var(--nr-font-ui);
   font-size: 12.5px;
+  letter-spacing: 0;
 }
 
 /* 骨架 */
 .nr-skeleton {
   display: grid;
-  gap: 7px;
+  gap: 8px;
+  padding-top: 2px;
 }
 .nr-skeleton span {
-  height: 9px;
+  height: 10px;
   border-radius: 5px;
   background: linear-gradient(
     90deg,
@@ -312,11 +382,29 @@ html.nr-boss-hide .nr-console {
   color: var(--nr-err);
   font-size: 12px;
 }
-.nr-toast[data-show='true'] { display: block; }
-.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) { display: none; }
+.nr-toast[data-show='true'] {
+  display: block;
+}
+.nr-toast[data-show='true'] ~ :is(.nr-mark, .nr-label, .nr-count) {
+  display: none;
+}
+
+@container (max-width: 360px) {
+  .nr-body {
+    margin: 12px 13px 14px;
+  }
+}
 
 @container (max-width: 300px) {
-  .nr-block .nr-bar { gap: 4px; padding-inline: 4px; }
-  .nr-block .nr-mark, .nr-block .nr-count { display: none; }
-  .nr-block .nr-label { margin-right: auto; }
+  .nr-block .nr-bar {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .nr-block .nr-mark,
+  .nr-block .nr-count {
+    display: none;
+  }
+  .nr-block .nr-label {
+    margin-right: auto;
+  }
 }

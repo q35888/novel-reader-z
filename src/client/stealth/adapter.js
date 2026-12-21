@@ -195,6 +195,9 @@ export function installStealth({ t }) {
     } else if (event.key === 'ArrowLeft' || event.key === 'p' || event.key === 'P') {
       event.preventDefault()
       active.step(-1)
+    } else if (event.code === 'Space' && !(document.activeElement instanceof HTMLButtonElement)) {
+      event.preventDefault()
+      active.step(event.shiftKey ? -1 : 1)
     } else if (event.key === 'Escape') {
       event.preventDefault()
       active.close()

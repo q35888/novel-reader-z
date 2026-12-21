@@ -189,7 +189,20 @@ export function segmentBook(chapters, density) {
     function cut(right) {
       const raw = text.slice(left, right)
       const content = raw.trim()
-      if (content) passages.push({ text: content, chapter: chapterIndex, offset: base + left + raw.indexOf(content) })
+      if (content) {
+        // 记录本段起点是否处于自然段首，供渲染层精准控制首行缩进，不改动 text 与 offset 契约
+        const startsParagraph =
+          left === 0 ||
+          text[left - 1] === '\n' ||
+          raw[0] === '\n' ||
+          /^(?:\u3000|[ \t]{2,})/.test(raw)
+        passages.push({
+          text: content,
+          chapter: chapterIndex,
+          offset: base + left + raw.indexOf(content),
+          startsParagraph,
+        })
+      }
       left = right
       width = 0
     }
