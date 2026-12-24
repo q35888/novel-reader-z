@@ -1,6 +1,6 @@
 {
   "name": "novel-reader-z",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "小说摸鱼 Z · 把本地 TXT / MD / EPUB 藏进工具行与思考行，按住 Option / Alt 点开阅读，支持无头与伪装抬头模式。",
   "type": "module",
   "main": "index.js",
@@ -18,7 +18,7 @@
     "epub"
   ],
   "engines": {
-    "dsh": "^0.3.0-rc.1",
+    "dsh": "^0.3.0-rc.1 || ^0.4.0-alpha.1",
     "node": ">=22.13.0"
   },
   "exports": {
